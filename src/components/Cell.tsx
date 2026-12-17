@@ -29,7 +29,6 @@ interface CellProps {
   animatingPieceId: number | null;
   previewedPieceId: number | null;
   validMoves: Move[];
-  destinationMove?: Move;
   onSelectMove?: (move: Move) => void;
   onHoverMove?: (move: Move | null) => void;
 }
@@ -53,7 +52,6 @@ const Cell: React.FC<CellProps> = ({
   animatingPieceId,
   previewedPieceId,
   validMoves,
-  destinationMove,
   onSelectMove,
   onHoverMove,
 }) => {
@@ -78,7 +76,7 @@ const Cell: React.FC<CellProps> = ({
         )
       : undefined;
 
-  const clickableMove = destinationMove ?? moveForTopPiece;
+  const clickableMove = moveForTopPiece;
   const isCellClickable = Boolean(clickableMove && onSelectMove);
 
   const cellClasses = [
@@ -148,11 +146,7 @@ const Cell: React.FC<CellProps> = ({
       role={isCellClickable ? "button" : undefined}
       tabIndex={isCellClickable ? 0 : undefined}
       aria-label={
-        destinationMove
-          ? `Move piece to square ${position}`
-          : moveForTopPiece
-            ? `Select piece on square ${position}`
-            : undefined
+        moveForTopPiece ? `Move piece from square ${position}` : undefined
       }
     >
       <CellBackgroundSVG />

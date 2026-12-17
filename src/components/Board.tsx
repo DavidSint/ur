@@ -312,24 +312,6 @@ const Board: React.FC<BoardProps> = ({
 
         <div
           className={`tray-block finish-tray ${whiteExitMove ? "exit-ready" : ""}`}
-          onClick={
-            whiteExitMove ? () => onSelectMove(whiteExitMove) : undefined
-          }
-          onKeyDown={
-            whiteExitMove
-              ? (e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectMove(whiteExitMove);
-                  }
-                }
-              : undefined
-          }
-          role={whiteExitMove ? "button" : undefined}
-          tabIndex={whiteExitMove ? 0 : undefined}
-          aria-label={
-            whiteExitMove ? "Bear off White piece to finish" : undefined
-          }
           title="White finished pieces"
         >
           <div className="tray-header">
@@ -377,18 +359,6 @@ const Board: React.FC<BoardProps> = ({
                 !activePreviewMove.isExit &&
                 activePreviewMove.endPosition === position;
 
-              const movesEndingHere =
-                position !== null && canSelectMove
-                  ? validMoves.filter((m) => m.endPosition === position)
-                  : [];
-
-              const destinationMove =
-                isPreviewEnd && activePreviewMove
-                  ? activePreviewMove
-                  : movesEndingHere.length === 1
-                    ? movesEndingHere[0]
-                    : undefined;
-
               const isLastMoveStart =
                 position !== null && lastMove?.startPosition === position;
               const isLastMoveEnd =
@@ -425,7 +395,6 @@ const Board: React.FC<BoardProps> = ({
                   animatingPieceId={animatingPieceId}
                   previewedPieceId={activePreviewMove?.pieceId ?? null}
                   validMoves={validMoves}
-                  destinationMove={destinationMove}
                   onSelectMove={(move) => {
                     setHoveredMove(null);
                     onSelectMove(move);
@@ -509,30 +478,6 @@ const Board: React.FC<BoardProps> = ({
 
         <div
           className={`tray-block finish-tray ${blackExitMove ? "exit-ready" : ""}`}
-          onClick={
-            blackExitMove
-              ? () => {
-                  setHoveredMove(null);
-                  onSelectMove(blackExitMove);
-                }
-              : undefined
-          }
-          onKeyDown={
-            blackExitMove
-              ? (e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setHoveredMove(null);
-                    onSelectMove(blackExitMove);
-                  }
-                }
-              : undefined
-          }
-          role={blackExitMove ? "button" : undefined}
-          tabIndex={blackExitMove ? 0 : undefined}
-          aria-label={
-            blackExitMove ? "Bear off Black piece to finish" : undefined
-          }
           title="Black finished pieces"
         >
           <div className="tray-header">
