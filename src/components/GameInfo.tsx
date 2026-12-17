@@ -38,6 +38,9 @@ const GameInfo: React.FC<GameInfoProps> = ({
     case "ai_thinking":
       statusPill = "Thinking";
       break;
+    case "ai_rolled":
+      statusPill = "AI Move";
+      break;
     case "animating":
       statusPill = "Moving";
       break;

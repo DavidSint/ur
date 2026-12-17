@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chooseAIMove } from "./aiLogic";
 import Board from "./components/Board";
+import DebugPanel from "./components/DebugPanel";
 import GameInfo from "./components/GameInfo";
 import GameOverModal from "./components/GameOverModal";
 import RulesModal from "./components/RulesModal";
@@ -17,6 +18,7 @@ import {
 import {
   AIDifficulty,
   AISpeed,
+  DebugTransitionEntry,
   GameState,
   LifetimeStats,
   Move,
@@ -39,6 +41,7 @@ import PWABadge from "./PWABadge";
 const GAME_STATE_KEY = "game_state";
 const LIFETIME_STATS_KEY = "ur_lifetime_stats";
 const THEME_KEY = "ur_theme_pref";
+const IS_DEBUG = import.meta.env.VITE_DEBUG === "true";
 
 const defaultLifetimeStats: LifetimeStats = {
   vsAIWins: 0,
@@ -106,6 +109,7 @@ function hydrateGameState(data: unknown, fallback: GameState): GameState {
     "rolling",
     "moving",
     "ai_thinking",
+    "ai_rolled",
     "game_over",
     "black_wins",
     "white_wins",
@@ -118,7 +122,9 @@ function hydrateGameState(data: unknown, fallback: GameState): GameState {
   const safeStatus: GameState["status"] =
     rec.status === "animating"
       ? "rolling"
-      : (rec.status as GameState["status"]);
+      : rec.status === "ai_rolled"
+        ? "ai_thinking"
+        : (rec.status as GameState["status"]);
 
   return {
     ...fallback,
@@ -165,7 +171,66 @@ function App() {
   const [lifetimeStats, setLifetimeStats] =
     useState<LifetimeStats>(loadLifetimeStats);
   const [theme, setTheme] = useState<ThemePreference>(loadThemePreference);
+  const [forcedRoll, setForcedRoll] = useState<number | null>(null);
+  const [debugLog, setDebugLog] = useState<DebugTransitionEntry[]>([]);
+
   const rollCounterRef = useRef(0);
+  const gameStateRef = useRef(gameState);
+  gameStateRef.current = gameState;
+  const forcedRollRef = useRef<number | null>(null);
+  forcedRollRef.current = forcedRoll;
+  const prevTransitionRef = useRef<{
+    status: GameState["status"];
+    player: GameState["currentPlayer"];
+  }>({ status: gameState.status, player: gameState.currentPlayer });
+  const debugLogIdRef = useRef(0);
+
+  const handleForceRoll = useCallback((roll: number | null) => {
+    forcedRollRef.current = roll;
+    setForcedRoll(roll);
+  }, []);
+
+  const rollWithDebugOverride = useCallback((): number => {
+    if (IS_DEBUG && forcedRollRef.current !== null) {
+      const forced = forcedRollRef.current;
+      forcedRollRef.current = null;
+      setForcedRoll(null);
+      return forced;
+    }
+    return rollDie();
+  }, []);
+
+  useEffect(() => {
+    if (!IS_DEBUG) return;
+    const prev = prevTransitionRef.current;
+    if (
+      prev.status !== gameState.status ||
+      prev.player !== gameState.currentPlayer
+    ) {
+      debugLogIdRef.current += 1;
+      const now = new Date();
+      const timestamp = now.toTimeString().slice(0, 8);
+      const entry: DebugTransitionEntry = {
+        id: debugLogIdRef.current,
+        timestamp,
+        from: prev.status,
+        to: gameState.status,
+        player: gameState.currentPlayer,
+        diceRoll: gameState.diceRoll,
+        detail: gameState.message,
+      };
+      setDebugLog((curr) => [entry, ...curr].slice(0, 40));
+      prevTransitionRef.current = {
+        status: gameState.status,
+        player: gameState.currentPlayer,
+      };
+    }
+  }, [
+    gameState.status,
+    gameState.currentPlayer,
+    gameState.diceRoll,
+    gameState.message,
+  ]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -210,7 +275,7 @@ function App() {
       playDiceRoll();
     }
 
-    const roll = rollDie();
+    const roll = rollWithDebugOverride();
     rollCounterRef.current += 1;
     const rollId = rollCounterRef.current;
     const validMoves = calculateValidMoves({ ...gameState, diceRoll: roll });
@@ -252,7 +317,7 @@ function App() {
         message: `Rolled ${roll}. Choose a highlighted piece.`,
       }));
     }
-  }, [gameState, setGameState]);
+  }, [gameState, setGameState, rollWithDebugOverride]);
 
   const handleSelectMove = useCallback(
     (move: Move) => {
@@ -296,27 +361,29 @@ function App() {
     handleSelectMove,
   ]);
 
-  // AI turn choreography: visible roll followed by move selection
+  // AI Phase 1: Think briefly, then roll the die and transition to "ai_rolled"
   useEffect(() => {
     if (gameState.gameMode !== "vsAI" || gameState.status !== "ai_thinking") {
       return;
     }
 
     const thinkDelay = gameState.aiSpeed === "fast" ? 260 : 520;
-    const rollRevealDelay = gameState.aiSpeed === "fast" ? 260 : 500;
-    let moveTimeout: ReturnType<typeof setTimeout> | undefined;
-
     const thinkTimeout = setTimeout(() => {
-      const roll = rollDie();
+      const current = gameStateRef.current;
+      if (current.gameMode !== "vsAI" || current.status !== "ai_thinking") {
+        return;
+      }
+
+      const roll = rollWithDebugOverride();
       rollCounterRef.current += 1;
       const rollId = rollCounterRef.current;
 
-      if (gameState.soundEnabled) {
+      if (current.soundEnabled) {
         playDiceRoll();
       }
 
       const validMoves = calculateValidMoves({
-        ...gameState,
+        ...current,
         diceRoll: roll,
         currentPlayer: "white",
       });
@@ -324,74 +391,82 @@ function App() {
       setGameState((prev) => ({
         ...prev,
         diceRoll: roll,
+        validMoves,
+        status: "ai_rolled",
+        currentPlayer: "white",
         lastRoll: { player: "white", value: roll, id: rollId },
         message: `AI rolled ${roll}...`,
       }));
-
-      moveTimeout = setTimeout(() => {
-        if (validMoves.length === 0) {
-          if (gameState.soundEnabled) {
-            playBlocked();
-          }
-          setGameState((prev) => ({
-            ...prev,
-            diceRoll: null,
-            validMoves: [],
-            status: "rolling",
-            currentPlayer: "black",
-            eventBanner: {
-              id: Date.now(),
-              text: `AI rolled ${roll} — no legal moves`,
-              kind: "blocked",
-            },
-            message: `AI rolled ${roll} with no moves. Your turn.`,
-          }));
-          return;
-        }
-
-        const stateForChoice: GameState = {
-          ...gameState,
-          diceRoll: roll,
-          currentPlayer: "white",
-        };
-        const chosenMove = chooseAIMove(
-          validMoves,
-          stateForChoice,
-          gameState.aiDifficulty,
-        );
-
-        if (!chosenMove) {
-          setGameState((prev) => ({
-            ...prev,
-            diceRoll: null,
-            validMoves: [],
-            status: "rolling",
-            currentPlayer: "black",
-            message: "Your turn to roll.",
-          }));
-          return;
-        }
-
-        setAnimatingStepIndex(0);
-        setGameState((prev) =>
-          applyMove(
-            {
-              ...prev,
-              diceRoll: roll,
-              currentPlayer: "white",
-              lastRoll: { player: "white", value: roll, id: rollId },
-            },
-            chosenMove,
-          ),
-        );
-      }, rollRevealDelay);
     }, thinkDelay);
 
-    return () => {
-      clearTimeout(thinkTimeout);
-      if (moveTimeout) clearTimeout(moveTimeout);
-    };
-  }, [gameState, setGameState]);
+    return () => clearTimeout(thinkTimeout);
+  }, [
+    gameState.gameMode,
+    gameState.status,
+    gameState.aiSpeed,
+    rollWithDebugOverride,
+    setGameState,
+  ]);
+
+  // AI Phase 2: After revealing the roll, choose and apply a move (or pass turn)
+  useEffect(() => {
+    if (gameState.gameMode !== "vsAI" || gameState.status !== "ai_rolled") {
+      return;
+    }
+
+    const rollRevealDelay = gameState.aiSpeed === "fast" ? 260 : 500;
+    const moveTimeout = setTimeout(() => {
+      const current = gameStateRef.current;
+      if (current.gameMode !== "vsAI" || current.status !== "ai_rolled") {
+        return;
+      }
+
+      const roll = current.diceRoll ?? 0;
+
+      if (current.validMoves.length === 0) {
+        if (current.soundEnabled) {
+          playBlocked();
+        }
+        setGameState((prev) => ({
+          ...prev,
+          diceRoll: null,
+          validMoves: [],
+          status: "rolling",
+          currentPlayer: "black",
+          eventBanner: {
+            id: Date.now(),
+            text: `AI rolled ${roll} — no legal moves`,
+            kind: "blocked",
+          },
+          message: `AI rolled ${roll} with no moves. Your turn.`,
+        }));
+        return;
+      }
+
+      const chosenMove = chooseAIMove(
+        current.validMoves,
+        current,
+        current.aiDifficulty,
+      );
+
+      if (!chosenMove) {
+        setGameState((prev) => ({
+          ...prev,
+          diceRoll: null,
+          validMoves: [],
+          status: "rolling",
+          currentPlayer: "black",
+          message: "Your turn to roll.",
+        }));
+        return;
+      }
+
+      setAnimatingStepIndex(0);
+      setGameState((prev) => applyMove(prev, chosenMove));
+    }, rollRevealDelay);
+
+    return () => clearTimeout(moveTimeout);
+  }, [gameState.gameMode, gameState.status, gameState.aiSpeed, setGameState]);
 
   // Step-by-step hop animation & post-move resolution
   useEffect(() => {
@@ -420,93 +495,95 @@ function App() {
     }
 
     const finishTimer = setTimeout(() => {
-      setGameState((prev) => {
-        const animatedPiece = prev.pieces.find(
-          (p) => p.id === prev.animatingPieceId,
-        );
-        if (!animatedPiece) {
-          return {
-            ...prev,
-            status: "rolling",
-            animatingPieceId: null,
-            animationStartPos: null,
-            animationEndPos: null,
-            animationPath: [],
-            pendingMove: null,
-            message: `${prev.currentPlayer === "black" ? "Black" : "White"} to roll.`,
-          };
-        }
+      const current = gameStateRef.current;
+      if (current.status !== "animating" || current.animatingPieceId === null) {
+        return;
+      }
 
-        const resolvedMove: Move = prev.pendingMove ?? {
-          pieceId: animatedPiece.id,
-          startPosition: prev.animationStartPos!,
-          endPosition: animatedPiece.position,
-          isExit: animatedPiece.position === 99,
-          isRosette: getCellProperties(
-            animatedPiece.position,
-            animatedPiece.journey ?? undefined,
-          ).isRosette,
-          startsReturnJourney:
-            animatedPiece.journey === "return" &&
-            prev.animationStartPos !== null &&
-            !getPlayerOutboundPath(animatedPiece.player).includes(
-              prev.animationStartPos,
-            ),
-        };
+      const animatedPiece = current.pieces.find(
+        (p) => p.id === current.animatingPieceId,
+      );
 
-        const nextStateInfo = determineNextStateAfterMove(prev, resolvedMove);
-
-        if (prev.soundEnabled) {
-          if (nextStateInfo.winner) {
-            if (prev.gameMode === "vsAI" && nextStateInfo.winner === "white") {
-              playLose();
-            } else {
-              playWin();
-            }
-          } else if (resolvedMove.takesPieceId !== undefined) {
-            playCapture();
-          } else if (resolvedMove.isRosette) {
-            playRosette();
-          } else if (resolvedMove.isExit) {
-            playExit();
-          }
-        }
-
-        if (nextStateInfo.winner) {
-          if (prev.gameMode === "vsAI") {
-            const didPlayerWin = nextStateInfo.winner === "black";
-            setLifetimeStats((curr) => {
-              const nextStreak = didPlayerWin ? curr.streak + 1 : 0;
-              const updated: LifetimeStats = {
-                vsAIWins: curr.vsAIWins + (didPlayerWin ? 1 : 0),
-                vsAILosses: curr.vsAILosses + (didPlayerWin ? 0 : 1),
-                streak: nextStreak,
-                bestStreak: Math.max(curr.bestStreak, nextStreak),
-              };
-              try {
-                localStorage.setItem(
-                  LIFETIME_STATS_KEY,
-                  JSON.stringify(updated),
-                );
-              } catch {
-                // Ignore storage errors
-              }
-              return updated;
-            });
-          }
-          setTimeout(() => setIsGameOverModalOpen(true), 240);
-        }
-
-        return {
+      if (!animatedPiece) {
+        setGameState((prev) => ({
           ...prev,
-          ...nextStateInfo,
+          status: "rolling",
           animatingPieceId: null,
           animationStartPos: null,
           animationEndPos: null,
           animationPath: [],
           pendingMove: null,
-        };
-      });
+          message: `${prev.currentPlayer === "black" ? "Black" : "White"} to roll.`,
+        }));
+        return;
+      }
+
+      const resolvedMove: Move = current.pendingMove ?? {
+        pieceId: animatedPiece.id,
+        startPosition: current.animationStartPos!,
+        endPosition: animatedPiece.position,
+        isExit: animatedPiece.position === 99,
+        isRosette: getCellProperties(
+          animatedPiece.position,
+          animatedPiece.journey ?? undefined,
+        ).isRosette,
+        startsReturnJourney:
+          animatedPiece.journey === "return" &&
+          current.animationStartPos !== null &&
+          !getPlayerOutboundPath(animatedPiece.player).includes(
+            current.animationStartPos,
+          ),
+      };
+
+      const nextStateInfo = determineNextStateAfterMove(current, resolvedMove);
+
+      if (current.soundEnabled) {
+        if (nextStateInfo.winner) {
+          if (current.gameMode === "vsAI" && nextStateInfo.winner === "white") {
+            playLose();
+          } else {
+            playWin();
+          }
+        } else if (resolvedMove.takesPieceId !== undefined) {
+          playCapture();
+        } else if (resolvedMove.isRosette) {
+          playRosette();
+        } else if (resolvedMove.isExit) {
+          playExit();
+        }
+      }
+
+      if (nextStateInfo.winner) {
+        if (current.gameMode === "vsAI") {
+          const didPlayerWin = nextStateInfo.winner === "black";
+          setLifetimeStats((curr) => {
+            const nextStreak = didPlayerWin ? curr.streak + 1 : 0;
+            const updated: LifetimeStats = {
+              vsAIWins: curr.vsAIWins + (didPlayerWin ? 1 : 0),
+              vsAILosses: curr.vsAILosses + (didPlayerWin ? 0 : 1),
+              streak: nextStreak,
+              bestStreak: Math.max(curr.bestStreak, nextStreak),
+            };
+            try {
+              localStorage.setItem(LIFETIME_STATS_KEY, JSON.stringify(updated));
+            } catch {
+              // Ignore storage errors
+            }
+            return updated;
+          });
+        }
+        setTimeout(() => setIsGameOverModalOpen(true), 240);
+      }
+
+      setGameState((prev) => ({
+        ...prev,
+        ...nextStateInfo,
+        animatingPieceId: null,
+        animationStartPos: null,
+        animationEndPos: null,
+        animationPath: [],
+        pendingMove: null,
+      }));
     }, stepMs + 35);
 
     return () => clearTimeout(finishTimer);
@@ -820,6 +897,18 @@ function App() {
       />
 
       <PWABadge />
+
+      {IS_DEBUG && (
+        <DebugPanel
+          gameState={gameState}
+          animatingStepIndex={animatingStepIndex}
+          forcedRoll={forcedRoll}
+          onForceRoll={handleForceRoll}
+          debugLog={debugLog}
+          onClearLog={() => setDebugLog([])}
+          onResetGame={() => startNewGame()}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import {
+import type {
   CellProperties,
   GameState,
   Journey,
@@ -6,7 +6,7 @@ import {
   Piece,
   Player,
   Position,
-} from "./gameTypes";
+} from "./gameTypes.ts";
 
 /**
  * Simulates rolling the four-sided die with specific probabilities.

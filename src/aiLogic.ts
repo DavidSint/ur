@@ -4,8 +4,14 @@ import {
   getCellProperties,
   getPlayerOutboundPath,
   getPlayerReturnPath,
-} from "./gameLogic";
-import { AIDifficulty, GameState, Move, Player, Position } from "./gameTypes";
+} from "./gameLogic.ts";
+import type {
+  AIDifficulty,
+  GameState,
+  Move,
+  Player,
+  Position,
+} from "./gameTypes.ts";
 
 const ROLL_PROBABILITIES: ReadonlyArray<readonly [number, number]> = [
   [1, 0.2],

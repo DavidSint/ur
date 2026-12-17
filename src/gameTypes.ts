@@ -142,6 +142,7 @@ export interface GameState {
     | "rolling"
     | "moving"
     | "ai_thinking"
+    | "ai_rolled"
     | "game_over"
     | "black_wins"
     | "white_wins"
@@ -172,6 +173,19 @@ export interface GameState {
 
   // State Persistence
   shouldPersistState: boolean;
+}
+
+/**
+ * Timestamped state transition entry recorded when VITE_DEBUG=true.
+ */
+export interface DebugTransitionEntry {
+  id: number;
+  timestamp: string;
+  from: GameState["status"];
+  to: GameState["status"];
+  player: Player;
+  diceRoll: number | null;
+  detail: string;
 }
 
 /**
