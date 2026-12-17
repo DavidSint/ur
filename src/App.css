@@ -100,6 +100,8 @@
   background: var(--surface-elevated);
   border: 1px solid var(--border-color);
   min-height: 46px;
+  height: 46px;
+  overflow: hidden;
 }
 
 .hud-turn-row {
@@ -153,6 +155,10 @@
   font-size: 0.9rem;
   color: var(--text-color-secondary);
   text-align: right;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .event-banner {
@@ -161,6 +167,10 @@
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
   animation: bannerPop 0.28s ease-out;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .event-banner.kind-rosette {
@@ -1093,12 +1103,18 @@
     justify-content: space-between;
     gap: 0.4rem;
     padding: 0.35rem 0.65rem;
-    min-height: 36px;
+    min-height: 38px;
+    height: 38px;
+    overflow: hidden;
   }
 
   .hud-message,
   .event-banner {
     font-size: 0.78rem;
+  }
+
+  .event-banner {
+    padding: 0.15rem 0.5rem;
   }
 
   .board-shell {
