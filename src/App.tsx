@@ -1,11 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { chooseAIMove } from "./aiLogic";
 import Board from "./components/Board";
-import DebugPanel from "./components/DebugPanel";
 import GameInfo from "./components/GameInfo";
-import GameOverModal from "./components/GameOverModal";
-import RulesModal from "./components/RulesModal";
-import SettingsModal from "./components/SettingsModal";
+
+const DebugPanel = lazy(() => import("./components/DebugPanel"));
+const GameOverModal = lazy(() => import("./components/GameOverModal"));
+const PWABadge = lazy(() => import("./PWABadge"));
+const RulesModal = lazy(() => import("./components/RulesModal"));
+const SettingsModal = lazy(() => import("./components/SettingsModal"));
+
 import {
   applyMove,
   calculateValidMoves,
@@ -36,7 +46,7 @@ import {
 } from "./sound";
 import "./App.css";
 import "./index.css";
-import PWABadge from "./PWABadge";
+import { registerGameWebMcpTools } from "./webMcp";
 
 const GAME_STATE_KEY = "game_state";
 const LIFETIME_STATS_KEY = "ur_lifetime_stats";
@@ -336,6 +346,32 @@ function App() {
     },
     [setGameState],
   );
+
+  const handleRollDiceRef = useRef(handleRollDice);
+  handleRollDiceRef.current = handleRollDice;
+
+  useEffect(() => {
+    return registerGameWebMcpTools({
+      getState: () => gameStateRef.current,
+      rollDice: () => handleRollDiceRef.current(),
+      selectMove: handleSelectMove,
+      newGame: (options) => {
+        setIsGameOverModalOpen(false);
+        setKeyboardMoveIndex(null);
+        setAnimatingStepIndex(0);
+        setGameState((prev) => ({
+          ...initializeGameState("black"),
+          gameMode: options?.gameMode ?? prev.gameMode,
+          aiDifficulty: options?.aiDifficulty ?? prev.aiDifficulty,
+          aiSpeed: prev.aiSpeed,
+          soundEnabled: prev.soundEnabled,
+          autoMoveSingle: prev.autoMoveSingle,
+          showPathHints: prev.showPathHints,
+          shouldPersistState: prev.shouldPersistState,
+        }));
+      },
+    });
+  }, [handleSelectMove, setGameState]);
 
   // Auto-move when human has exactly one legal move and option is enabled
   useEffect(() => {
@@ -793,41 +829,43 @@ function App() {
         </div>
       </header>
 
-      <GameInfo
-        currentPlayer={gameState.currentPlayer}
-        message={gameState.message}
-        status={gameState.status}
-        winner={gameState.winner}
-        gameMode={gameState.gameMode}
-        eventBanner={gameState.eventBanner}
-      />
+      <main className="game-main">
+        <GameInfo
+          currentPlayer={gameState.currentPlayer}
+          message={gameState.message}
+          status={gameState.status}
+          winner={gameState.winner}
+          gameMode={gameState.gameMode}
+          eventBanner={gameState.eventBanner}
+        />
 
-      <Board
-        gameState={gameState}
-        animatingStepIndex={animatingStepIndex}
-        keyboardSelectedMove={keyboardSelectedMove}
-        onSelectMove={handleSelectMove}
-        handleRollDice={handleRollDice}
-      />
+        <Board
+          gameState={gameState}
+          animatingStepIndex={animatingStepIndex}
+          keyboardSelectedMove={keyboardSelectedMove}
+          onSelectMove={handleSelectMove}
+          handleRollDice={handleRollDice}
+        />
 
-      {showGameOver && (
-        <div className="post-game-actions">
-          <button
-            type="button"
-            className="primary-btn"
-            onClick={() => startNewGame()}
-          >
-            New Game
-          </button>
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => setIsGameOverModalOpen(true)}
-          >
-            Match Summary
-          </button>
-        </div>
-      )}
+        {showGameOver && (
+          <div className="post-game-actions">
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => startNewGame()}
+            >
+              New Game
+            </button>
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={() => setIsGameOverModalOpen(true)}
+            >
+              Match Summary
+            </button>
+          </div>
+        )}
+      </main>
 
       <footer className="keyboard-hint" aria-hidden="true">
         <span>Space: Roll</span>
@@ -837,78 +875,86 @@ function App() {
         <span>Enter: Move</span>
       </footer>
 
-      <RulesModal
-        isOpen={isRulesModalOpen}
-        onClose={() => setIsRulesModalOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {isRulesModalOpen && (
+          <RulesModal
+            isOpen={isRulesModalOpen}
+            onClose={() => setIsRulesModalOpen(false)}
+          />
+        )}
 
-      <SettingsModal
-        isOpen={isSettingsModalOpen}
-        onClose={() => setIsSettingsModalOpen(false)}
-        currentGameMode={gameState.gameMode}
-        onGameModeChange={(mode) => {
-          startNewGame(mode);
-          setIsSettingsModalOpen(false);
-        }}
-        currentShouldPersistState={gameState.shouldPersistState}
-        onGameStateChange={(shouldPersistState) => {
-          setGameState((prev) => ({ ...prev, shouldPersistState }));
-          if (!shouldPersistState) {
-            try {
-              localStorage.removeItem(GAME_STATE_KEY);
-            } catch {
-              // Ignore storage errors
+        {isSettingsModalOpen && (
+          <SettingsModal
+            isOpen={isSettingsModalOpen}
+            onClose={() => setIsSettingsModalOpen(false)}
+            currentGameMode={gameState.gameMode}
+            onGameModeChange={(mode) => {
+              startNewGame(mode);
+              setIsSettingsModalOpen(false);
+            }}
+            currentShouldPersistState={gameState.shouldPersistState}
+            onGameStateChange={(shouldPersistState) => {
+              setGameState((prev) => ({ ...prev, shouldPersistState }));
+              if (!shouldPersistState) {
+                try {
+                  localStorage.removeItem(GAME_STATE_KEY);
+                } catch {
+                  // Ignore storage errors
+                }
+              }
+            }}
+            aiDifficulty={gameState.aiDifficulty}
+            onAIDifficultyChange={(aiDifficulty: AIDifficulty) =>
+              setGameState((prev) => ({ ...prev, aiDifficulty }))
             }
-          }
-        }}
-        aiDifficulty={gameState.aiDifficulty}
-        onAIDifficultyChange={(aiDifficulty: AIDifficulty) =>
-          setGameState((prev) => ({ ...prev, aiDifficulty }))
-        }
-        aiSpeed={gameState.aiSpeed}
-        onAISpeedChange={(aiSpeed: AISpeed) =>
-          setGameState((prev) => ({ ...prev, aiSpeed }))
-        }
-        soundEnabled={gameState.soundEnabled}
-        onSoundToggle={(soundEnabled) =>
-          setGameState((prev) => ({ ...prev, soundEnabled }))
-        }
-        autoMoveSingle={gameState.autoMoveSingle}
-        onAutoMoveToggle={(autoMoveSingle) =>
-          setGameState((prev) => ({ ...prev, autoMoveSingle }))
-        }
-        showPathHints={gameState.showPathHints}
-        onPathHintsToggle={(showPathHints) =>
-          setGameState((prev) => ({ ...prev, showPathHints }))
-        }
-        theme={theme}
-        onThemeChange={setTheme}
-        onRestartGame={() => startNewGame()}
-      />
+            aiSpeed={gameState.aiSpeed}
+            onAISpeedChange={(aiSpeed: AISpeed) =>
+              setGameState((prev) => ({ ...prev, aiSpeed }))
+            }
+            soundEnabled={gameState.soundEnabled}
+            onSoundToggle={(soundEnabled) =>
+              setGameState((prev) => ({ ...prev, soundEnabled }))
+            }
+            autoMoveSingle={gameState.autoMoveSingle}
+            onAutoMoveToggle={(autoMoveSingle) =>
+              setGameState((prev) => ({ ...prev, autoMoveSingle }))
+            }
+            showPathHints={gameState.showPathHints}
+            onPathHintsToggle={(showPathHints) =>
+              setGameState((prev) => ({ ...prev, showPathHints }))
+            }
+            theme={theme}
+            onThemeChange={setTheme}
+            onRestartGame={() => startNewGame()}
+          />
+        )}
 
-      <GameOverModal
-        isOpen={isGameOverModalOpen}
-        winner={gameState.winner}
-        gameMode={gameState.gameMode}
-        stats={gameState.stats}
-        lifetimeStats={lifetimeStats}
-        onPlayAgain={() => startNewGame()}
-        onClose={() => setIsGameOverModalOpen(false)}
-      />
+        {isGameOverModalOpen && (
+          <GameOverModal
+            isOpen={isGameOverModalOpen}
+            winner={gameState.winner}
+            gameMode={gameState.gameMode}
+            stats={gameState.stats}
+            lifetimeStats={lifetimeStats}
+            onPlayAgain={() => startNewGame()}
+            onClose={() => setIsGameOverModalOpen(false)}
+          />
+        )}
 
-      <PWABadge />
+        {IS_DEBUG && (
+          <DebugPanel
+            gameState={gameState}
+            animatingStepIndex={animatingStepIndex}
+            forcedRoll={forcedRoll}
+            onForceRoll={handleForceRoll}
+            debugLog={debugLog}
+            onClearLog={() => setDebugLog([])}
+            onResetGame={() => startNewGame()}
+          />
+        )}
 
-      {IS_DEBUG && (
-        <DebugPanel
-          gameState={gameState}
-          animatingStepIndex={animatingStepIndex}
-          forcedRoll={forcedRoll}
-          onForceRoll={handleForceRoll}
-          debugLog={debugLog}
-          onClearLog={() => setDebugLog([])}
-          onResetGame={() => startNewGame()}
-        />
-      )}
+        <PWABadge />
+      </Suspense>
     </div>
   );
 }

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Agentmap: https://ur.sint.dev/.well-known/ard.json

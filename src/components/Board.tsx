@@ -292,8 +292,21 @@ const Board: React.FC<BoardProps> = ({
           onClick={
             whiteExitMove ? () => onSelectMove(whiteExitMove) : undefined
           }
+          onKeyDown={
+            whiteExitMove
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectMove(whiteExitMove);
+                  }
+                }
+              : undefined
+          }
           role={whiteExitMove ? "button" : undefined}
           tabIndex={whiteExitMove ? 0 : undefined}
+          aria-label={
+            whiteExitMove ? "Bear off White piece to finish" : undefined
+          }
           title="White finished pieces"
         >
           <div className="tray-header">
@@ -314,7 +327,7 @@ const Board: React.FC<BoardProps> = ({
       <div className="board-frame">
         <div
           className="board-grid"
-          role="grid"
+          role="region"
           aria-label="Royal Game of Ur board"
         >
           {boardLayout.map((row, rowIndex) =>
@@ -464,8 +477,22 @@ const Board: React.FC<BoardProps> = ({
                 }
               : undefined
           }
+          onKeyDown={
+            blackExitMove
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setHoveredMove(null);
+                    onSelectMove(blackExitMove);
+                  }
+                }
+              : undefined
+          }
           role={blackExitMove ? "button" : undefined}
           tabIndex={blackExitMove ? 0 : undefined}
+          aria-label={
+            blackExitMove ? "Bear off Black piece to finish" : undefined
+          }
           title="Black finished pieces"
         >
           <div className="tray-header">
@@ -482,6 +509,29 @@ const Board: React.FC<BoardProps> = ({
           </div>
         </div>
       </section>
+
+      <div className="mobile-dice-dock">
+        {gameMode === "vsAI" && currentPlayer === "white" ? (
+          <Dice
+            diceRoll={whiteDisplayRoll}
+            rollId={lastRoll?.player === "white" ? lastRoll.id : 0}
+            onRollDice={handleRollDice}
+            disabled={true}
+            mode="display"
+            label="AI Roll"
+          />
+        ) : (
+          <Dice
+            diceRoll={
+              currentPlayer === "white" ? whiteDisplayRoll : blackDisplayRoll
+            }
+            rollId={lastRoll?.player === currentPlayer ? lastRoll.id : 0}
+            onRollDice={handleRollDice}
+            disabled={!canRoll || !!gameState.winner || !canPlayerInteract}
+            mode="interactive"
+          />
+        )}
+      </div>
     </div>
   );
 };

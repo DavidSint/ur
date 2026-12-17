@@ -13,6 +13,7 @@ interface PieceProps {
   onHoverStart?: () => void;
   onHoverEnd?: () => void;
   tabIndex?: number;
+  interactive?: boolean;
 }
 
 const PieceComponent: React.FC<PieceProps> = ({
@@ -27,6 +28,7 @@ const PieceComponent: React.FC<PieceProps> = ({
   onHoverStart,
   onHoverEnd,
   tabIndex,
+  interactive = true,
 }) => {
   const gradId = useId();
 
@@ -56,17 +58,22 @@ const PieceComponent: React.FC<PieceProps> = ({
     .join(" ");
 
   const isBlack = piece.player === "black";
+  const isButton = interactive && isPossibleStart;
 
   return (
     <div
       className={pieceClasses}
       title={`${isBlack ? "Black" : "White"} piece${isReturn ? " (Return journey)" : ""}`}
-      aria-label={`${isBlack ? "Black" : "White"} piece${isReturn ? " on return journey" : ""}${isPossibleStart ? ", movable" : ""}`}
+      aria-label={
+        isButton
+          ? `${isBlack ? "Black" : "White"} piece${isReturn ? " on return journey" : ""}, movable`
+          : undefined
+      }
       style={style}
-      tabIndex={tabIndex}
-      role={isPossibleStart ? "button" : undefined}
+      tabIndex={interactive ? tabIndex : undefined}
+      role={isButton ? "button" : undefined}
       onClick={
-        isPossibleStart && onSelectMove
+        isButton && onSelectMove
           ? (e) => {
               e.stopPropagation();
               onSelectMove(piece.id);

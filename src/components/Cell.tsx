@@ -143,7 +143,7 @@ const Cell: React.FC<CellProps> = ({
       onMouseLeave={handleMouseLeave}
       onKeyDown={isCellClickable ? handleCellKeyDown : undefined}
       role={isCellClickable ? "button" : undefined}
-      tabIndex={destinationMove ? 0 : undefined}
+      tabIndex={isCellClickable ? 0 : undefined}
       aria-label={
         destinationMove
           ? `Move piece to square ${position}`
@@ -230,7 +230,7 @@ const Cell: React.FC<CellProps> = ({
                 ? () => onHoverMove(null)
                 : undefined
             }
-            tabIndex={canThisPieceBeClicked ? 0 : -1}
+            interactive={false}
           />
         );
       })}

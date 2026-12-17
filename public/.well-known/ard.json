@@ -1,0 +1,14 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Royal Game of Ur",
+    "identifier": "did:web:ur.sint.dev"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:ur.sint.dev:game:llms",
+      "type": "text/markdown",
+      "url": "https://ur.sint.dev/llms.txt"
+    }
+  ]
+}
