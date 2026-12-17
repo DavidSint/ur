@@ -89,7 +89,7 @@ const OnlineModal: React.FC<OnlineModalProps> = ({
   return (
     <dialog ref={dialogRef} className="modal online-modal">
       <div className="modal-header">
-        <h2>Online Room (P2P WebRTC)</h2>
+        <h2>Online Room (P2P)</h2>
         <button
           type="button"
           className="modal-close-x"
@@ -183,7 +183,7 @@ const OnlineModal: React.FC<OnlineModalProps> = ({
           </form>
 
           <p className="online-host-note">
-            Direct peer-to-peer WebRTC — no account or server required.
+            Direct peer-to-peer — no account or server required.
           </p>
         </div>
       )}

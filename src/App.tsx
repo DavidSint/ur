@@ -880,7 +880,7 @@ function App() {
             type="button"
             className={`icon-button ${roomId ? "is-online-active" : ""}`}
             onClick={() => setIsOnlineModalOpen(true)}
-            title="Online Room (P2P WebRTC)"
+            title="Online Room (P2P)"
             aria-label="Online Room"
           >
             <svg
