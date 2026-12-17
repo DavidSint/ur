@@ -3,6 +3,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_DEBUG?: string;
+  readonly VITE_PARTYKIT_HOST?: string;
 }
 
 interface ImportMeta {

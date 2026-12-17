@@ -23,6 +23,7 @@ interface CellProps {
   previewOutcome?: PreviewOutcome;
   isLastMoveStart?: boolean;
   isLastMoveEnd?: boolean;
+  cellFxType?: "capture" | "rosette" | null;
   showPathHint?: boolean;
   pathHintDirection?: "left" | "right" | "up" | "down" | null;
   animatingPieceId: number | null;
@@ -46,6 +47,7 @@ const Cell: React.FC<CellProps> = ({
   previewOutcome = null,
   isLastMoveStart = false,
   isLastMoveEnd = false,
+  cellFxType = null,
   showPathHint = false,
   pathHintDirection = null,
   animatingPieceId,
@@ -88,6 +90,7 @@ const Cell: React.FC<CellProps> = ({
     previewOutcome ? `outcome-${previewOutcome}` : "",
     isLastMoveStart ? "last-move-start" : "",
     isLastMoveEnd ? "last-move-end" : "",
+    cellFxType ? `cell-fx-${cellFxType}` : "",
     isCellClickable ? "clickable-cell" : "",
   ]
     .filter(Boolean)
@@ -186,6 +189,10 @@ const Cell: React.FC<CellProps> = ({
                 ? "+"
                 : "◎"}
         </span>
+      )}
+
+      {cellFxType && (
+        <span className={`cell-fx-ring fx-${cellFxType}`} aria-hidden="true" />
       )}
 
       {pieces.map((piece, index) => {

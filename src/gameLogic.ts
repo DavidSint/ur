@@ -418,11 +418,13 @@ export function initializeGameState(
       captures: { black: 0, white: 0 },
       rosettes: { black: 0, white: 0 },
     },
+    history: [],
 
     gameMode: "vsAI",
     aiDifficulty: "smart",
     aiSpeed: "normal",
     soundEnabled: true,
+    hapticsEnabled: true,
     autoMoveSingle: false,
     showPathHints: false,
 

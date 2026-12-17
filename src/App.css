@@ -73,9 +73,19 @@
   color: var(--text-color-secondary);
 }
 
-.icon-button:hover {
+.icon-button:hover:not(:disabled) {
   color: var(--accent-gold);
   border-color: var(--accent-gold);
+}
+
+.icon-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.icon-button.is-online-active {
+  color: var(--accent-turquoise);
+  border-color: var(--accent-turquoise);
 }
 
 /* Turn & Event HUD */
@@ -494,6 +504,56 @@
 
 .cell.last-move-end {
   box-shadow: inset 0 0 0 2px rgba(110, 162, 232, 0.7);
+}
+
+.cell.cell-fx-capture {
+  animation: captureRecoil 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cell-fx-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.cell-fx-ring.fx-rosette {
+  border: 2.5px solid var(--accent-gold);
+  box-shadow: 0 0 14px rgba(212, 166, 74, 0.7);
+  animation: fxBurst 0.6s ease-out forwards;
+}
+
+.cell-fx-ring.fx-capture {
+  border: 2.5px solid #e86b5e;
+  box-shadow: 0 0 14px rgba(232, 107, 94, 0.7);
+  animation: fxBurst 0.52s ease-out forwards;
+}
+
+@keyframes fxBurst {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.28);
+  }
+}
+
+@keyframes captureRecoil {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  55% {
+    transform: translateX(4px);
+  }
+  100% {
+    transform: translateX(0);
+  }
 }
 
 .path-step-dot {
@@ -948,6 +1008,77 @@
   border-radius: 8px;
   background: var(--accent-gold-soft);
   font-size: 0.85rem;
+}
+
+/* Online Room Modal */
+.online-active-box,
+.online-setup-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.online-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-color-secondary);
+}
+
+.online-status-row,
+.online-code-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.online-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-color-secondary);
+}
+
+.online-dot.status-connected {
+  background: var(--accent-turquoise);
+}
+
+.online-dot.status-connecting {
+  background: var(--accent-gold);
+}
+
+.online-dot.status-error {
+  background: var(--accent-carnelian);
+}
+
+.online-room-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.1rem;
+  letter-spacing: 0.1em;
+  color: var(--accent-gold);
+}
+
+.online-invite-row,
+.online-join-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.online-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-card);
+  color: var(--text-color);
+  font-size: 0.9rem;
+}
+
+.online-host-note {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-color-secondary);
 }
 
 /* Portrait Mobile Layout (Vertical 8x3 Board + Side Rails) */

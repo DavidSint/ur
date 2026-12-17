@@ -23,7 +23,9 @@ export default defineConfig({
         short_name: "Ur",
         description:
           "The Royal Game of Ur: An ancient and fascinating two-player strategy race!",
-        theme_color: "#6c3b1c",
+        background_color: "#15120f",
+        theme_color: "#15120f",
+        categories: ["games", "board"],
       },
 
       workbox: {

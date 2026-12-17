@@ -6,7 +6,7 @@ interface GameInfoProps {
   message: string;
   status: GameState["status"];
   winner: Player | null;
-  gameMode: "vsAI" | "twoPlayer";
+  gameMode: GameState["gameMode"];
   eventBanner: EventBanner | null;
 }
 

@@ -1,10 +1,10 @@
 import React, { useEffect, useRef } from "react";
-import { LifetimeStats, MatchStats, Player } from "../gameTypes";
+import { GameState, LifetimeStats, MatchStats, Player } from "../gameTypes";
 
 interface GameOverModalProps {
   isOpen: boolean;
   winner: Player | null;
-  gameMode: "vsAI" | "twoPlayer";
+  gameMode: GameState["gameMode"];
   stats: MatchStats;
   lifetimeStats: LifetimeStats;
   onPlayAgain: () => void;

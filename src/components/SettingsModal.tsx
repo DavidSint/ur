@@ -19,6 +19,8 @@ interface SettingsModalProps {
   onAISpeedChange: (speed: AISpeed) => void;
   soundEnabled: boolean;
   onSoundToggle: (enabled: boolean) => void;
+  hapticsEnabled: boolean;
+  onHapticsToggle: (enabled: boolean) => void;
   autoMoveSingle: boolean;
   onAutoMoveToggle: (enabled: boolean) => void;
   showPathHints: boolean;
@@ -41,6 +43,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onAISpeedChange,
   soundEnabled,
   onSoundToggle,
+  hapticsEnabled,
+  onHapticsToggle,
   autoMoveSingle,
   onAutoMoveToggle,
   showPathHints,
@@ -99,20 +103,22 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="setting-item">
           <span className="setting-label">Game Mode</span>
           <div className="segmented-control">
-            <button
-              type="button"
-              className={currentGameMode === "vsAI" ? "active" : ""}
-              onClick={() => onGameModeChange("vsAI")}
-            >
-              vs AI
-            </button>
-            <button
-              type="button"
-              className={currentGameMode === "twoPlayer" ? "active" : ""}
-              onClick={() => onGameModeChange("twoPlayer")}
-            >
-              2 Player
-            </button>
+            {(
+              [
+                ["vsAI", "vs AI"],
+                ["twoPlayer", "2 Player"],
+                ["online", "Online"],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                className={currentGameMode === mode ? "active" : ""}
+                onClick={() => onGameModeChange(mode)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -174,6 +180,21 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               id="soundToggle"
               checked={soundEnabled}
               onChange={(e) => onSoundToggle(e.target.checked)}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="setting-item">
+          <label htmlFor="hapticsToggle" className="setting-label">
+            Haptic Feedback
+          </label>
+          <label className="toggle-switch">
+            <input
+              type="checkbox"
+              id="hapticsToggle"
+              checked={hapticsEnabled}
+              onChange={(e) => onHapticsToggle(e.target.checked)}
             />
             <span className="slider" />
           </label>

@@ -129,6 +129,51 @@ export interface EventBanner {
 }
 
 /**
+ * Player role when connected to an online PartyKit room.
+ */
+export type OnlineRole = "black" | "white" | "spectator";
+
+/**
+ * Transient board cell effect for capture or rosette micro-animations.
+ */
+export interface CellFxEvent {
+  id: number;
+  type: "capture" | "rosette";
+  position: Position;
+}
+
+/**
+ * Snapshot stored in the undo history stack prior to a human move.
+ */
+export interface GameSnapshot {
+  pieces: Piece[];
+  stacks: Partial<Record<Position, StackInfo>>;
+  currentPlayer: Player;
+  diceRoll: number | null;
+  validMoves: Move[];
+  stats: MatchStats;
+  lastMove: LastMoveInfo | null;
+}
+
+/**
+ * Serializable game state payload synchronized across online room peers.
+ */
+export interface RemoteGameSnapshot {
+  pieces: Piece[];
+  stacks: Partial<Record<Position, StackInfo>>;
+  currentPlayer: Player;
+  diceRoll: number | null;
+  validMoves: Move[];
+  status: GameState["status"];
+  winner: Player | null;
+  message: string;
+  lastMove: LastMoveInfo | null;
+  lastRoll: GameState["lastRoll"];
+  eventBanner: EventBanner | null;
+  stats: MatchStats;
+}
+
+/**
  * Represents the overall state of the game at any point.
  */
 export interface GameState {
@@ -162,12 +207,14 @@ export interface GameState {
   lastRoll: { player: Player; value: number; id: number } | null;
   eventBanner: EventBanner | null;
   stats: MatchStats;
+  history: GameSnapshot[];
 
   // Game settings
-  gameMode: "vsAI" | "twoPlayer";
+  gameMode: "vsAI" | "twoPlayer" | "online";
   aiDifficulty: AIDifficulty;
   aiSpeed: AISpeed;
   soundEnabled: boolean;
+  hapticsEnabled: boolean;
   autoMoveSingle: boolean;
   showPathHints: boolean;
 
