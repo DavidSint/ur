@@ -1,13 +1,17 @@
-import React, { memo } from "react";
+import React, { memo, useId } from "react";
 import { Piece } from "../gameTypes";
 
 interface PieceProps {
   piece: Piece;
-  isTop: boolean; // Is this the top piece in a stack?
-  isPossibleStart?: boolean; // Can this piece start a move?
-  isMoving?: boolean; // Is this piece currently animating a move?
-  style?: React.CSSProperties; // Add style prop for animation
-  onSelectMove?: (pieceId: number) => void; // Function to call when a movable piece is clicked/activated
+  isTop: boolean;
+  isPossibleStart?: boolean;
+  isPreviewed?: boolean;
+  isMoving?: boolean;
+  isHopping?: boolean;
+  style?: React.CSSProperties;
+  onSelectMove?: (pieceId: number) => void;
+  onHoverStart?: () => void;
+  onHoverEnd?: () => void;
   tabIndex?: number;
 }
 
@@ -15,11 +19,17 @@ const PieceComponent: React.FC<PieceProps> = ({
   piece,
   isTop,
   isPossibleStart = false,
+  isPreviewed = false,
   isMoving = false,
+  isHopping = false,
   style = {},
   onSelectMove,
+  onHoverStart,
+  onHoverEnd,
   tabIndex,
 }) => {
+  const gradId = useId();
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       isPossibleStart &&
@@ -31,36 +41,121 @@ const PieceComponent: React.FC<PieceProps> = ({
     }
   };
 
+  const isReturn = piece.journey === "return";
   const pieceClasses = [
     "piece",
     `player-${piece.player}`,
-    piece.journey === "return" ? "return-journey" : "",
+    isReturn ? "return-journey" : "",
     isTop ? "top-piece" : "stacked-piece",
     isPossibleStart ? "possible-start" : "",
-    isMoving ? "is-moving" : "", // Add class for animation
+    isPreviewed ? "is-previewed" : "",
+    isMoving ? "is-moving" : "",
+    isHopping ? "is-hopping" : "",
   ]
     .filter(Boolean)
     .join(" ");
 
-  // Simple visual representation
-  const symbol = piece.player === "black" ? "⚫" : "⚪";
+  const isBlack = piece.player === "black";
 
   return (
     <div
       className={pieceClasses}
-      title={`Piece ${piece.id} (${piece.player})`}
+      title={`${isBlack ? "Black" : "White"} piece${isReturn ? " (Return journey)" : ""}`}
+      aria-label={`${isBlack ? "Black" : "White"} piece${isReturn ? " on return journey" : ""}${isPossibleStart ? ", movable" : ""}`}
       style={style}
       tabIndex={tabIndex}
+      role={isPossibleStart ? "button" : undefined}
       onClick={
         isPossibleStart && onSelectMove
-          ? () => onSelectMove(piece.id)
+          ? (e) => {
+              e.stopPropagation();
+              onSelectMove(piece.id);
+            }
           : undefined
-      } // Make clickable if possible start
+      }
+      onMouseEnter={onHoverStart}
+      onMouseLeave={onHoverEnd}
+      onFocus={onHoverStart}
+      onBlur={onHoverEnd}
       onKeyDown={handleKeyDown}
     >
-      {symbol}
-      {/* Display ID for debugging */}
-      {/* <span style={{ fontSize: '0.6em', position: 'absolute', bottom: '0', right: '1px' }}>{piece.id}</span> */}
+      <svg
+        viewBox="0 0 36 36"
+        className="piece-svg"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id={gradId} cx="35%" cy="30%" r="70%">
+            {isBlack ? (
+              <>
+                <stop offset="0%" stopColor="#4c433c" />
+                <stop offset="55%" stopColor="#1e1916" />
+                <stop offset="100%" stopColor="#0c0a09" />
+              </>
+            ) : (
+              <>
+                <stop offset="0%" stopColor="#fffdf7" />
+                <stop offset="60%" stopColor="#ebe2cf" />
+                <stop offset="100%" stopColor="#cbbca0" />
+              </>
+            )}
+          </radialGradient>
+        </defs>
+
+        <circle
+          cx="18"
+          cy="18"
+          r="16.5"
+          fill={`url(#${gradId})`}
+          stroke={isBlack ? "#d4a64a" : "#2e548a"}
+          strokeWidth="1.6"
+        />
+
+        <circle
+          cx="18"
+          cy="18"
+          r="12"
+          fill="none"
+          stroke={
+            isReturn
+              ? "#34c7b5"
+              : isBlack
+                ? "rgba(212, 166, 74, 0.55)"
+                : "rgba(46, 84, 138, 0.45)"
+          }
+          strokeWidth={isReturn ? "2.1" : "1.1"}
+          strokeDasharray={isReturn ? "none" : "2.5 2"}
+        />
+
+        {isReturn ? (
+          <path
+            d="M18 10.5 L21 15.5 L25.5 18 L21 20.5 L18 25.5 L15 20.5 L10.5 18 L15 15.5 Z"
+            fill="#34c7b5"
+            stroke={isBlack ? "#161310" : "#1e3a63"}
+            strokeWidth="0.9"
+          />
+        ) : (
+          <>
+            <circle
+              cx="18"
+              cy="18"
+              r="3.2"
+              fill={isBlack ? "#d4a64a" : "#2e548a"}
+            />
+            {[0, 90, 180, 270].map((angle) => (
+              <circle
+                key={angle}
+                cx="18"
+                cy="9"
+                r="1.35"
+                fill={isBlack ? "#e4be6b" : "#3a66a5"}
+                transform={`rotate(${angle} 18 18)`}
+              />
+            ))}
+          </>
+        )}
+      </svg>
     </div>
   );
 };

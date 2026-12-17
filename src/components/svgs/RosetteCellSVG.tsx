@@ -6,43 +6,57 @@ const RosetteCellSVG: React.FC = () => (
     height="100%"
     viewBox="0 0 50 50"
     xmlns="http://www.w3.org/2000/svg"
-    style={{ position: "absolute", top: 0, left: 0, zIndex: 0 }}
+    className="cell-svg"
+    aria-hidden="true"
   >
-    <rect width="50" height="50" fill="#6a4a4a" />
+    <rect width="50" height="50" fill="var(--cell-rosette-bg)" />
+    <rect
+      x="2.5"
+      y="2.5"
+      width="45"
+      height="45"
+      rx="2"
+      fill="none"
+      stroke="var(--accent-gold)"
+      strokeOpacity="0.45"
+      strokeWidth="1"
+    />
 
-    {/* Petals */}
     {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
       <ellipse
         key={angle}
         cx="25"
         cy="25"
-        rx="12"
-        ry="6"
-        fill="#d0b080"
-        stroke="#a08050"
-        strokeWidth="0.5"
+        rx="14"
+        ry="5.2"
+        fill="var(--rosette-petal)"
+        stroke="var(--rosette-stroke)"
+        strokeWidth="0.7"
         transform={`rotate(${angle} 25 25)`}
       />
     ))}
-    {/* Central circle */}
+
+    {[22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5].map((angle) => (
+      <circle
+        key={angle}
+        cx="25"
+        cy="8.5"
+        r="1.3"
+        fill="var(--accent-gold)"
+        opacity="0.8"
+        transform={`rotate(${angle} 25 25)`}
+      />
+    ))}
+
     <circle
       cx="25"
       cy="25"
-      r="5"
-      fill="#f0e0b0"
-      stroke="#a08050"
-      strokeWidth="1"
+      r="5.5"
+      fill="var(--rosette-center)"
+      stroke="var(--rosette-stroke)"
+      strokeWidth="1.2"
     />
-
-    <rect
-      x="1"
-      y="1"
-      width="48"
-      height="48"
-      fill="none"
-      stroke="rgba(0,0,0,0.2)"
-      strokeWidth="1"
-    />
+    <circle cx="25" cy="25" r="2.2" fill="var(--accent-carnelian)" />
   </svg>
 );
 

@@ -1,64 +1,177 @@
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   font-weight: 400;
+  color-scheme: dark light;
 
-  color-scheme: light dark;
+  /* Obsidian & Lapis (Dark Theme Default) */
+  --background-color: #15120f;
+  --background-radial: radial-gradient(
+    circle at 50% 0%,
+    #26201a 0%,
+    #15120f 70%
+  );
+  --surface-elevated: #211c17;
+  --surface-card: #29221c;
+  --text-color: #f3ece1;
+  --text-color-secondary: #b4a797;
+  --accent-gold: #d4a64a;
+  --accent-gold-soft: rgba(212, 166, 74, 0.18);
+  --accent-lapis: #2e548a;
+  --accent-lapis-light: #6ea2e8;
+  --accent-carnelian: #b94a3e;
+  --accent-turquoise: #34c7b5;
 
-  /* Default (Dark Mode) Theme Variables */
-  --background-color: #242424;
-  --text-color: rgba(255, 255, 255, 0.87);
-  --text-color-secondary: #aaa;
-  --link-color: #646cff;
-  --link-hover-color: #535bf2;
-  --button-bg: #1a1a1a;
-  --button-hover-border: #646cff;
-  --button-disabled-bg: #333;
-  --button-disabled-text: #777;
-  --button-disabled-border: #444;
-  --border-color: #555;
-  --border-color-light: #666;
-  --board-bg: #3a3a3a;
-  --cell-border: #555;
-  --piece-black-bg: #111;
-  --piece-black-border: #aaa;
-  --piece-black-text: #eee;
-  --piece-white-bg: #eee;
-  --piece-white-border: #555;
-  --piece-white-text: #111;
-  --modal-bg: #2f2f2f;
-  --modal-border: #888;
-  --modal-header-text: #eee;
-  --modal-button-border: #555;
-  --toggle-slider-bg: #555;
-  --toggle-slider-checked-bg: #4caf50;
-  --toggle-text-color: #ccc;
-  --die-border: #888;
-  --die-bg: #444;
-  --die-marked-bg: #eee;
-  --die-marked-text: #111;
-  --die-marked-border: #ccc;
-  --die-unmarked-text: #888;
-  --toast-bg: black; /* Default PWA Toast background */
-  --toast-border: #8885;
-  --toast-shadow: 3px 4px 5px 0 #8885;
+  --border-color: #3d332a;
+  --border-color-light: #5a4b3d;
+
+  --board-bg: #1e1813;
+  --board-frame-border: #6c5539;
+  --cell-bg: #322a23;
+  --cell-pattern: rgba(212, 166, 74, 0.06);
+  --cell-inner-stroke: rgba(0, 0, 0, 0.35);
+  --cell-rosette-bg: #4b2421;
+  --rosette-petal: #dfb86c;
+  --rosette-center: #f7e6bd;
+  --rosette-stroke: #8c6429;
+  --stackable-stroke: rgba(223, 184, 108, 0.25);
+  --private-stack-stroke: rgba(223, 184, 108, 0.32);
+  --return-safe-accent: rgba(52, 199, 181, 0.45);
+
+  --button-bg: #2c241d;
+  --button-hover-border: #d4a64a;
+  --button-disabled-bg: #201b17;
+  --button-disabled-text: #75695c;
+  --button-disabled-border: #332a22;
+
+  --modal-bg: #211c17;
+  --modal-border: #5a4b3d;
+  --modal-header-text: #f6efe4;
+  --toggle-slider-bg: #473c32;
+  --toggle-slider-checked-bg: #d4a64a;
+
+  --toast-bg: #211c17;
+  --toast-border: #5a4b3d;
+  --toast-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
 
   color: var(--text-color);
+  background: var(--background-radial);
   background-color: var(--background-color);
-
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: var(--link-color);
-  text-decoration: inherit;
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --background-color: #f4ede1;
+    --background-radial: radial-gradient(
+      circle at 50% 0%,
+      #fbf7ef 0%,
+      #efe5d5 75%
+    );
+    --surface-elevated: #fbf6ed;
+    --surface-card: #efe5d4;
+    --text-color: #261e16;
+    --text-color-secondary: #685949;
+    --accent-gold: #b47d1e;
+    --accent-gold-soft: rgba(180, 125, 30, 0.14);
+    --accent-lapis: #24497d;
+    --accent-lapis-light: #2b5fa8;
+    --accent-carnelian: #a93b30;
+    --accent-turquoise: #0e9586;
+
+    --border-color: #d6c7b2;
+    --border-color-light: #b9a387;
+
+    --board-bg: #d8c7af;
+    --board-frame-border: #8c6e4b;
+    --cell-bg: #e9decb;
+    --cell-pattern: rgba(130, 96, 48, 0.08);
+    --cell-inner-stroke: rgba(94, 71, 45, 0.2);
+    --cell-rosette-bg: #dfb9ae;
+    --rosette-petal: #c98d32;
+    --rosette-center: #fff3d6;
+    --rosette-stroke: #7b4e16;
+    --stackable-stroke: rgba(120, 86, 42, 0.3);
+    --private-stack-stroke: rgba(120, 86, 42, 0.35);
+    --return-safe-accent: rgba(14, 149, 134, 0.38);
+
+    --button-bg: #fbf6ed;
+    --button-hover-border: #b47d1e;
+    --button-disabled-bg: #e5dac9;
+    --button-disabled-text: #9c8c79;
+    --button-disabled-border: #d4c6b2;
+
+    --modal-bg: #fbf6ed;
+    --modal-border: #bfa98c;
+    --modal-header-text: #261e16;
+    --toggle-slider-bg: #c9b9a3;
+    --toggle-slider-checked-bg: #b47d1e;
+
+    --toast-bg: #fbf6ed;
+    --toast-border: #bfa98c;
+    --toast-shadow: 0 10px 24px rgba(45, 32, 18, 0.14);
+  }
 }
-a:hover {
-  color: var(--link-hover-color);
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background-color: #f4ede1;
+  --background-radial: radial-gradient(
+    circle at 50% 0%,
+    #fbf7ef 0%,
+    #efe5d5 75%
+  );
+  --surface-elevated: #fbf6ed;
+  --surface-card: #efe5d4;
+  --text-color: #261e16;
+  --text-color-secondary: #685949;
+  --accent-gold: #b47d1e;
+  --accent-gold-soft: rgba(180, 125, 30, 0.14);
+  --accent-lapis: #24497d;
+  --accent-lapis-light: #2b5fa8;
+  --accent-carnelian: #a93b30;
+  --accent-turquoise: #0e9586;
+
+  --border-color: #d6c7b2;
+  --border-color-light: #b9a387;
+
+  --board-bg: #d8c7af;
+  --board-frame-border: #8c6e4b;
+  --cell-bg: #e9decb;
+  --cell-pattern: rgba(130, 96, 48, 0.08);
+  --cell-inner-stroke: rgba(94, 71, 45, 0.2);
+  --cell-rosette-bg: #dfb9ae;
+  --rosette-petal: #c98d32;
+  --rosette-center: #fff3d6;
+  --rosette-stroke: #7b4e16;
+  --stackable-stroke: rgba(120, 86, 42, 0.3);
+  --private-stack-stroke: rgba(120, 86, 42, 0.35);
+  --return-safe-accent: rgba(14, 149, 134, 0.38);
+
+  --button-bg: #fbf6ed;
+  --button-hover-border: #b47d1e;
+  --button-disabled-bg: #e5dac9;
+  --button-disabled-text: #9c8c79;
+  --button-disabled-border: #d4c6b2;
+
+  --modal-bg: #fbf6ed;
+  --modal-border: #bfa98c;
+  --modal-header-text: #261e16;
+  --toggle-slider-bg: #c9b9a3;
+  --toggle-slider-checked-bg: #b47d1e;
+
+  --toast-bg: #fbf6ed;
+  --toast-border: #bfa98c;
+  --toast-shadow: 0 10px 24px rgba(45, 32, 18, 0.14);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
@@ -67,74 +180,27 @@ body {
   min-height: 100vh;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
 button {
   border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
+  border: 1px solid var(--border-color);
+  padding: 0.55em 1.1em;
+  font-size: 0.95rem;
+  font-weight: 600;
   font-family: inherit;
   background-color: var(--button-bg);
   color: var(--text-color);
   cursor: pointer;
-  transition: border-color 0.25s;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.15s ease;
 }
-button:hover {
+
+button:hover:not(:disabled) {
   border-color: var(--button-hover-border);
 }
-button:focus,
+
 button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    /* Light Mode Theme Variables */
-    --background-color: #ffffff;
-    --text-color: #213547;
-    --text-color-secondary: #555;
-    --link-color: #646cff; /* Keep link color same or adjust if needed */
-    --link-hover-color: #747bff;
-    --button-bg: #f9f9f9;
-    --button-hover-border: #646cff; /* Keep hover border same or adjust */
-    --button-disabled-bg: #ddd;
-    --button-disabled-text: #888;
-    --button-disabled-border: #bbb;
-    --border-color: #ddd;
-    --border-color-light: #ccc;
-    --board-bg: #eee;
-    --cell-border: #ddd;
-    --piece-black-bg: #333;
-    --piece-black-border: #111;
-    --piece-black-text: #eee;
-    --piece-white-bg: #fff;
-    --piece-white-border: #ccc;
-    --piece-white-text: #111;
-    --modal-bg: #fdfdfd;
-    --modal-border: #ccc;
-    --modal-header-text: #333;
-    --modal-button-border: #ccc;
-    --toggle-slider-bg: #ccc;
-    --toggle-slider-checked-bg: #2196f3;
-    --toggle-text-color: #555;
-    --die-border: #ccc;
-    --die-bg: #eee;
-    --die-marked-bg: #333;
-    --die-marked-text: #eee;
-    --die-marked-border: #111;
-    --die-unmarked-text: #aaa;
-    --toast-bg: #f0f0f0; /* Light PWA Toast background */
-    --toast-border: #ccc;
-    --toast-shadow: 3px 4px 5px 0 #ccc;
-  }
-
-  /* Ensure button text color is correct in light mode */
-  button {
-    color: var(--text-color);
-  }
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
 }

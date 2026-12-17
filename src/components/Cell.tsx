@@ -1,6 +1,6 @@
 import React, { memo } from "react";
 import { getCellProperties } from "../gameLogic";
-import { Move, Piece, Position } from "../gameTypes";
+import { Move, Piece, Player, Position } from "../gameTypes";
 import PieceComponent from "./Piece";
 import BasicCellSVG from "./svgs/BasicCellSVG";
 import PrivateStackableCellSVG from "./svgs/PrivateStackableCellSVG";
@@ -8,60 +8,189 @@ import ReturnSafeCellSVG from "./svgs/ReturnSafeCellSVG";
 import RosetteCellSVG from "./svgs/RosetteCellSVG";
 import StackableCellSVG from "./svgs/StackableCellSVG";
 
+export type PreviewOutcome = "capture" | "rosette" | "stack" | "normal" | null;
+
 interface CellProps {
-  position: Position | null; // Can be null for empty grid spaces
+  position: Position | null;
+  rowIndex: number;
+  colIndex: number;
   pieces: Piece[];
-  isPossibleStart?: boolean; // Highlight piece that can move
-  isPossibleEnd?: boolean; // Highlight cell as valid destination
-  animatingPieceId: number | null; // Piece currently being animated
-  getAnimatingPieceTransform: (piece: Piece) => React.CSSProperties; // Function to get transform
-  onSelectMove?: (move: Move) => void; // Pass the move selection handler down
-  validMoves: Move[]; // Pass valid moves to find the correct move on piece click
+  stackOwner?: Player | null;
+  isPossibleStart?: boolean;
+  isPossibleEnd?: boolean;
+  isPathStep?: boolean;
+  isPreviewEnd?: boolean;
+  previewOutcome?: PreviewOutcome;
+  isLastMoveStart?: boolean;
+  isLastMoveEnd?: boolean;
+  showPathHint?: boolean;
+  pathHintDirection?: "left" | "right" | "up" | "down" | null;
+  animatingPieceId: number | null;
+  previewedPieceId: number | null;
+  validMoves: Move[];
+  destinationMove?: Move;
+  onSelectMove?: (move: Move) => void;
+  onHoverMove?: (move: Move | null) => void;
 }
 
 const Cell: React.FC<CellProps> = ({
   position,
+  rowIndex,
+  colIndex,
   pieces,
+  stackOwner = null,
   isPossibleStart = false,
   isPossibleEnd = false,
+  isPathStep = false,
+  isPreviewEnd = false,
+  previewOutcome = null,
+  isLastMoveStart = false,
+  isLastMoveEnd = false,
+  showPathHint = false,
+  pathHintDirection = null,
   animatingPieceId,
-  getAnimatingPieceTransform,
-  onSelectMove, // Accept the handler
-  validMoves, // Accept valid moves
+  previewedPieceId,
+  validMoves,
+  destinationMove,
+  onSelectMove,
+  onHoverMove,
 }) => {
+  const gridStyle = {
+    "--grid-row": rowIndex + 1,
+    "--grid-col": colIndex + 1,
+  } as React.CSSProperties;
+
   if (position === null) {
-    return <div className="cell empty"></div>; // Render empty grid space
+    return <div className="cell empty" style={gridStyle} aria-hidden="true" />;
   }
 
-  const properties = getCellProperties(position); // Get base properties
-  const cellClasses = ["cell", isPossibleEnd ? "possible-end" : ""]
+  const properties = getCellProperties(position);
+
+  const topPiece = pieces.length > 0 ? pieces[pieces.length - 1] : null;
+  const moveForTopPiece =
+    isPossibleStart && topPiece
+      ? validMoves.find(
+          (move) =>
+            move.pieceId === topPiece.id &&
+            move.startPosition === topPiece.position,
+        )
+      : undefined;
+
+  const clickableMove = destinationMove ?? moveForTopPiece;
+  const isCellClickable = Boolean(clickableMove && onSelectMove);
+
+  const cellClasses = [
+    "cell",
+    isPossibleStart ? "possible-start-cell" : "",
+    isPossibleEnd ? "possible-end" : "",
+    isPathStep ? "path-step" : "",
+    isPreviewEnd ? "preview-end" : "",
+    previewOutcome ? `outcome-${previewOutcome}` : "",
+    isLastMoveStart ? "last-move-start" : "",
+    isLastMoveEnd ? "last-move-end" : "",
+    isCellClickable ? "clickable-cell" : "",
+  ]
     .filter(Boolean)
     .join(" ");
 
-  // Determine which SVG background to render
-  let CellBackgroundSVG: React.FC = BasicCellSVG; // Default
+  let CellBackgroundSVG: React.FC = BasicCellSVG;
   if (properties.isRosette) {
     CellBackgroundSVG = RosetteCellSVG;
   } else if (position === 10) {
-    // Private stackable
-    CellBackgroundSVG = PrivateStackableCellSVG;
+    CellBackgroundSVG = () => <PrivateStackableCellSVG owner={stackOwner} />;
   } else if (properties.isStackable) {
-    // Regular stackable
     CellBackgroundSVG = StackableCellSVG;
   } else if (position === 4) {
-    // Return safe
     CellBackgroundSVG = ReturnSafeCellSVG;
   }
-  // Add conditions for private cells if needed, otherwise BasicCellSVG covers them
+
+  const handleCellClick = () => {
+    if (clickableMove && onSelectMove) {
+      onSelectMove(clickableMove);
+    }
+  };
+
+  const handleCellKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (
+      clickableMove &&
+      onSelectMove &&
+      (event.key === "Enter" || event.key === " ")
+    ) {
+      event.preventDefault();
+      onSelectMove(clickableMove);
+    }
+  };
+
+  const handleMouseEnter = () => {
+    if (moveForTopPiece && onHoverMove) {
+      onHoverMove(moveForTopPiece);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    if (moveForTopPiece && onHoverMove) {
+      onHoverMove(null);
+    }
+  };
+
   return (
-    <div className={cellClasses} title={`Position: ${position}`}>
+    <div
+      className={cellClasses}
+      style={gridStyle}
+      title={`Square ${position}`}
+      onClick={isCellClickable ? handleCellClick : undefined}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onKeyDown={isCellClickable ? handleCellKeyDown : undefined}
+      role={isCellClickable ? "button" : undefined}
+      tabIndex={destinationMove ? 0 : undefined}
+      aria-label={
+        destinationMove
+          ? `Move piece to square ${position}`
+          : moveForTopPiece
+            ? `Select piece on square ${position}`
+            : undefined
+      }
+    >
       <CellBackgroundSVG />
+
+      {showPathHint && pathHintDirection && (
+        <span
+          className={`path-hint-arrow dir-${pathHintDirection}`}
+          aria-hidden="true"
+        >
+          {pathHintDirection === "left"
+            ? "‹"
+            : pathHintDirection === "right"
+              ? "›"
+              : pathHintDirection === "up"
+                ? "˄"
+                : "˅"}
+        </span>
+      )}
+
+      {isPathStep && !isPreviewEnd && (
+        <span className="path-step-dot" aria-hidden="true" />
+      )}
+
+      {isPreviewEnd && previewOutcome && (
+        <span
+          className={`preview-badge badge-${previewOutcome}`}
+          aria-hidden="true"
+        >
+          {previewOutcome === "capture"
+            ? "✕"
+            : previewOutcome === "rosette"
+              ? "✦"
+              : previewOutcome === "stack"
+                ? "+"
+                : "◎"}
+        </span>
+      )}
+
       {pieces.map((piece, index) => {
         const isTopPiece = index === pieces.length - 1;
-        // A piece can be clicked if its cell is a possible start AND it's the top piece
         const canThisPieceBeClicked = isPossibleStart && isTopPiece;
-
-        // Find the specific move associated with this piece if it's clickable
         const moveForThisPiece = canThisPieceBeClicked
           ? validMoves.find(
               (move) =>
@@ -70,27 +199,35 @@ const Cell: React.FC<CellProps> = ({
             )
           : undefined;
 
+        const isHopping = piece.id === animatingPieceId;
+
         return (
           <PieceComponent
             key={piece.id}
             piece={piece}
             isTop={isTopPiece}
-            isPossibleStart={canThisPieceBeClicked} // Pass if this specific piece can start
-            isMoving={piece.id === animatingPieceId}
+            isPossibleStart={canThisPieceBeClicked}
+            isPreviewed={piece.id === previewedPieceId}
+            isMoving={isHopping}
+            isHopping={isHopping}
             style={
               {
-                // Pass index as CSS custom property for stacking styles
                 "--stack-index": index,
-                // Merge with animation transform if applicable
-                ...(piece.id === animatingPieceId
-                  ? getAnimatingPieceTransform(piece)
-                  : {}),
               } as React.CSSProperties
-            } // Cast to CSSProperties to allow custom property
-            // Pass the onSelectMove handler and the specific move if the piece is clickable
+            }
             onSelectMove={
               canThisPieceBeClicked && moveForThisPiece && onSelectMove
                 ? () => onSelectMove(moveForThisPiece)
+                : undefined
+            }
+            onHoverStart={
+              moveForThisPiece && onHoverMove
+                ? () => onHoverMove(moveForThisPiece)
+                : undefined
+            }
+            onHoverEnd={
+              moveForThisPiece && onHoverMove
+                ? () => onHoverMove(null)
                 : undefined
             }
             tabIndex={canThisPieceBeClicked ? 0 : -1}
@@ -101,5 +238,4 @@ const Cell: React.FC<CellProps> = ({
   );
 };
 
-// Memoize the component
 export default memo(Cell);

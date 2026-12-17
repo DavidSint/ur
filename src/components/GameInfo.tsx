@@ -1,59 +1,78 @@
 import React from "react";
-import { GameState, Player } from "../gameTypes";
+import { EventBanner, GameState, Player } from "../gameTypes";
 
 interface GameInfoProps {
+  currentPlayer: Player;
   message: string;
   status: GameState["status"];
   winner: Player | null;
   gameMode: "vsAI" | "twoPlayer";
+  eventBanner: EventBanner | null;
 }
 
 const GameInfo: React.FC<GameInfoProps> = ({
+  currentPlayer,
   message,
   status,
   winner,
   gameMode,
+  eventBanner,
 }) => {
-  let displayStatusText: string; // Use a separate variable for display string
+  const playerLabel =
+    gameMode === "vsAI"
+      ? currentPlayer === "black"
+        ? "Your Turn"
+        : "AI Turn"
+      : currentPlayer === "black"
+        ? "Black's Turn"
+        : "White's Turn";
+
+  let statusPill = "Ready";
   switch (status) {
     case "rolling":
-      displayStatusText = "Ready to Roll";
+      statusPill = "Roll";
       break;
     case "moving":
-      displayStatusText = "Select Move";
+      statusPill = "Move";
       break;
     case "ai_thinking":
-      displayStatusText = "AI Thinking...";
+      statusPill = "Thinking";
+      break;
+    case "animating":
+      statusPill = "Moving";
       break;
     case "black_wins":
-      displayStatusText = "Game Over";
-      break;
     case "white_wins":
-      displayStatusText = "Game Over";
+    case "game_over":
+      statusPill = "Finished";
       break;
-    default:
-      displayStatusText = status; // Fallback to original status if needed
   }
 
   return (
-    <div className="game-info">
-      <p>
-        <strong>Status:</strong> {displayStatusText}
-      </p>
-      {!winner && message && (
-        <p>
-          <em>{message}</em>
-        </p>
-      )}
-      {gameMode === "vsAI" && winner && (
-        <h2 className="winner-message">
-          {winner === "black" ? "🎉 You Win! 🎉" : "😞 AI Wins 😞"}
-        </h2>
-      )}
-      {gameMode === "twoPlayer" && winner && (
-        <h2 className="winner-message">
-          🎉 {winner === "black" ? "Black" : "White"} Wins! 🎉
-        </h2>
+    <div className="game-hud" aria-live="polite">
+      <div className="hud-turn-row">
+        <span className={`turn-swatch ${currentPlayer}`} aria-hidden="true" />
+        <span className="hud-player-label">
+          {winner
+            ? gameMode === "vsAI"
+              ? winner === "black"
+                ? "Victory!"
+                : "AI Wins"
+              : `${winner === "black" ? "Black" : "White"} Wins!`
+            : playerLabel}
+        </span>
+        <span className={`hud-status-pill status-${status}`}>{statusPill}</span>
+      </div>
+
+      {eventBanner ? (
+        <div
+          key={eventBanner.id}
+          className={`event-banner kind-${eventBanner.kind}`}
+        >
+          {eventBanner.text}
+        </div>
+      ) : (
+        <p className="hud-message">{message}</p>
       )}
     </div>
   );
