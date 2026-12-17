@@ -1,3 +1,4 @@
+import type { Room } from "trystero";
 import type { OnlineRole, RemoteGameSnapshot } from "./gameTypes";
 
 export type RoomConnectionStatus =
@@ -5,23 +6,6 @@ export type RoomConnectionStatus =
   | "connecting"
   | "connected"
   | "error";
-
-export type ServerRoomMessage =
-  | {
-      type: "room_info";
-      roomId: string;
-      role: OnlineRole;
-      playersConnected: number;
-      snapshot: RemoteGameSnapshot | null;
-    }
-  | {
-      type: "state_sync";
-      snapshot: RemoteGameSnapshot;
-    }
-  | {
-      type: "rematch";
-      snapshot: RemoteGameSnapshot;
-    };
 
 export interface UrRoomCallbacks {
   onStatusChange: (status: RoomConnectionStatus) => void;
@@ -32,16 +16,20 @@ export interface UrRoomCallbacks {
     snapshot: RemoteGameSnapshot | null;
   }) => void;
   onRemoteState: (snapshot: RemoteGameSnapshot, isRematch: boolean) => void;
+  getSnapshot: () => RemoteGameSnapshot;
 }
 
-const DEFAULT_PARTYKIT_HOST = "royal-game-of-ur.partykit.dev";
+type HelloPayload = {
+  isCreator: boolean;
+  peerId: string;
+};
 
-export function getPartyKitHost(): string {
-  const configured = import.meta.env.VITE_PARTYKIT_HOST?.trim();
-  return configured && configured.length > 0
-    ? configured
-    : DEFAULT_PARTYKIT_HOST;
-}
+type SyncPayload = {
+  snapshotJson: string;
+  isRematch: boolean;
+};
+
+const APP_ID = "ur-sint-dev-v1";
 
 export function generateRoomCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -84,80 +72,139 @@ export function setRoomIdInUrl(roomId: string | null): void {
 }
 
 export class UrRoomClient {
-  private socket: WebSocket | null = null;
+  private room: Room | null = null;
+  private sendSync: ((payload: SyncPayload, target?: string) => void) | null =
+    null;
   private readonly roomId: string;
+  private readonly isCreator: boolean;
   private readonly callbacks: UrRoomCallbacks;
+  private peerInfos = new Map<string, HelloPayload>();
+  private localPeerId = "";
+  private currentRole: OnlineRole = "black";
+  private disposed = false;
 
-  constructor(roomId: string, callbacks: UrRoomCallbacks) {
+  constructor(roomId: string, isCreator: boolean, callbacks: UrRoomCallbacks) {
     this.roomId = roomId;
+    this.isCreator = isCreator;
     this.callbacks = callbacks;
   }
 
-  connect(): void {
+  private resolveRole(): OnlineRole {
+    const participants: HelloPayload[] = [
+      { isCreator: this.isCreator, peerId: this.localPeerId },
+      ...this.peerInfos.values(),
+    ];
+
+    participants.sort((a, b) => {
+      if (a.isCreator !== b.isCreator) {
+        return a.isCreator ? -1 : 1;
+      }
+      return a.peerId.localeCompare(b.peerId);
+    });
+
+    const myIndex = participants.findIndex(
+      (p) => p.peerId === this.localPeerId,
+    );
+    if (myIndex === 0) return "black";
+    if (myIndex === 1) return "white";
+    return "spectator";
+  }
+
+  private notifyRoomInfo(snapshot: RemoteGameSnapshot | null = null): void {
+    this.currentRole = this.resolveRole();
+    const playersConnected = Math.min(2, 1 + this.peerInfos.size);
+    this.callbacks.onRoomInfo({
+      roomId: this.roomId,
+      role: this.currentRole,
+      playersConnected,
+      snapshot,
+    });
+  }
+
+  async connect(): Promise<void> {
     this.callbacks.onStatusChange("connecting");
-    const host = getPartyKitHost();
-    const isLocal =
-      host.startsWith("localhost") ||
-      host.startsWith("127.0.0.1") ||
-      host.startsWith("0.0.0.0");
-    const protocol = isLocal ? "ws" : "wss";
-    const url = `${protocol}://${host}/parties/main/${encodeURIComponent(this.roomId)}`;
-
     try {
-      const ws = new WebSocket(url);
-      this.socket = ws;
+      const { joinRoom } = await import("trystero");
+      if (this.disposed) return;
 
-      ws.addEventListener("open", () => {
-        this.callbacks.onStatusChange("connected");
-      });
+      const room = joinRoom({ appId: APP_ID }, this.roomId);
+      this.room = room;
+      const selfInfo = await room.getSelf();
+      if (this.disposed) return;
+      this.localPeerId = selfInfo.peerId;
 
-      ws.addEventListener("message", (event) => {
-        if (typeof event.data !== "string") return;
-        try {
-          const msg = JSON.parse(event.data) as ServerRoomMessage;
-          if (msg.type === "room_info") {
-            this.callbacks.onRoomInfo({
-              roomId: msg.roomId,
-              role: msg.role,
-              playersConnected: msg.playersConnected,
-              snapshot: msg.snapshot,
-            });
-          } else if (msg.type === "state_sync") {
-            this.callbacks.onRemoteState(msg.snapshot, false);
-          } else if (msg.type === "rematch") {
-            this.callbacks.onRemoteState(msg.snapshot, true);
-          }
-        } catch {
-          // Ignore malformed messages
+      const helloAction = room.makeAction<HelloPayload>("hello");
+      const syncAction = room.makeAction<SyncPayload>("sync");
+      this.sendSync = (payload, target) => {
+        void syncAction.send(payload, target ? { target } : undefined);
+      };
+
+      helloAction.onMessage((payload, context) => {
+        if (this.disposed) return;
+        this.peerInfos.set(context.peerId, {
+          isCreator: Boolean(payload.isCreator),
+          peerId: payload.peerId || context.peerId,
+        });
+        this.notifyRoomInfo(null);
+        if (this.currentRole === "black") {
+          void syncAction.send(
+            {
+              snapshotJson: JSON.stringify(this.callbacks.getSnapshot()),
+              isRematch: false,
+            },
+            { target: context.peerId },
+          );
         }
       });
 
-      ws.addEventListener("error", () => {
-        this.callbacks.onStatusChange("error");
+      syncAction.onMessage((payload) => {
+        if (this.disposed || !payload?.snapshotJson) return;
+        try {
+          const snapshot = JSON.parse(
+            payload.snapshotJson,
+          ) as RemoteGameSnapshot;
+          this.callbacks.onRemoteState(snapshot, Boolean(payload.isRematch));
+        } catch {
+          // Ignore malformed remote payloads
+        }
       });
 
-      ws.addEventListener("close", () => {
-        this.callbacks.onStatusChange("disconnected");
+      room.onPeerJoin(({ peerId }) => {
+        if (this.disposed) return;
+        void helloAction.send(
+          { isCreator: this.isCreator, peerId: this.localPeerId },
+          { target: peerId },
+        );
+        this.notifyRoomInfo(null);
       });
+
+      room.onPeerLeave(({ peerId }) => {
+        if (this.disposed) return;
+        this.peerInfos.delete(peerId);
+        this.notifyRoomInfo(null);
+      });
+
+      this.callbacks.onStatusChange("connected");
+      this.notifyRoomInfo(null);
     } catch {
-      this.callbacks.onStatusChange("error");
+      if (!this.disposed) {
+        this.callbacks.onStatusChange("error");
+      }
     }
   }
 
   sendState(snapshot: RemoteGameSnapshot, isRematch = false): void {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
-    this.socket.send(
-      JSON.stringify({
-        type: isRematch ? "request_rematch" : "state_sync",
-        snapshot,
-      }),
-    );
+    if (!this.sendSync || this.disposed) return;
+    this.sendSync({ snapshotJson: JSON.stringify(snapshot), isRematch });
   }
 
   disconnect(): void {
-    if (this.socket) {
-      this.socket.close();
-      this.socket = null;
+    this.disposed = true;
+    this.sendSync = null;
+    this.peerInfos.clear();
+    if (this.room) {
+      void this.room.leave();
+      this.room = null;
     }
   }
 }

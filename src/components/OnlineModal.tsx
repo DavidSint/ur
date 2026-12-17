@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { OnlineRole } from "../gameTypes";
 import {
   generateRoomCode,
-  getPartyKitHost,
   parseRoomInput,
   RoomConnectionStatus,
 } from "../onlineClient";
@@ -14,7 +13,7 @@ interface OnlineModalProps {
   connectionStatus: RoomConnectionStatus;
   onlineRole: OnlineRole | null;
   playersConnected: number;
-  onJoinRoom: (roomId: string) => void;
+  onJoinRoom: (roomId: string, isCreator: boolean) => void;
   onLeaveRoom: () => void;
 }
 
@@ -75,14 +74,14 @@ const OnlineModal: React.FC<OnlineModalProps> = ({
   };
 
   const handleCreateRoom = () => {
-    onJoinRoom(generateRoomCode());
+    onJoinRoom(generateRoomCode(), true);
   };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = parseRoomInput(joinInput);
     if (parsed) {
-      onJoinRoom(parsed);
+      onJoinRoom(parsed, false);
       setJoinInput("");
     }
   };
@@ -90,7 +89,7 @@ const OnlineModal: React.FC<OnlineModalProps> = ({
   return (
     <dialog ref={dialogRef} className="modal online-modal">
       <div className="modal-header">
-        <h2>Online Room (PartyKit)</h2>
+        <h2>Online Room (P2P WebRTC)</h2>
         <button
           type="button"
           className="modal-close-x"
@@ -113,7 +112,7 @@ const OnlineModal: React.FC<OnlineModalProps> = ({
                 : connectionStatus === "connecting"
                   ? "Connecting to room..."
                   : connectionStatus === "error"
-                    ? "Connection error — check PartyKit host"
+                    ? "Connection error — check network"
                     : "Disconnected"}
             </span>
           </div>
@@ -184,7 +183,7 @@ const OnlineModal: React.FC<OnlineModalProps> = ({
           </form>
 
           <p className="online-host-note">
-            Server: <code>{getPartyKitHost()}</code>
+            Direct peer-to-peer WebRTC — no account or server required.
           </p>
         </div>
       )}

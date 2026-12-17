@@ -211,6 +211,7 @@ function App() {
   const [cellFx, setCellFx] = useState<CellFxEvent | null>(null);
 
   const [roomId, setRoomId] = useState<string | null>(getRoomIdFromUrl);
+  const [isRoomCreator, setIsRoomCreator] = useState(false);
   const [roomStatus, setRoomStatus] =
     useState<RoomConnectionStatus>("disconnected");
   const [onlineRole, setOnlineRole] = useState<OnlineRole | null>(null);
@@ -292,7 +293,7 @@ function App() {
     gameState.message,
   ]);
 
-  // PartyKit room lifecycle
+  // WebRTC P2P room lifecycle
   useEffect(() => {
     if (!roomId) {
       roomClientRef.current?.disconnect();
@@ -304,7 +305,7 @@ function App() {
     }
 
     setRoomIdInUrl(roomId);
-    const client = new UrRoomClient(roomId, {
+    const client = new UrRoomClient(roomId, isRoomCreator, {
       onStatusChange: (nextStatus) => setRoomStatus(nextStatus),
       onRoomInfo: (info) => {
         setOnlineRole(info.role);
@@ -319,10 +320,11 @@ function App() {
         }
         dispatch({ type: "SYNC_REMOTE_STATE", snapshot });
       },
+      getSnapshot: () => extractRemoteSnapshot(gameStateRef.current),
     });
 
     roomClientRef.current = client;
-    client.connect();
+    void client.connect();
 
     return () => {
       client.disconnect();
@@ -330,7 +332,7 @@ function App() {
         roomClientRef.current = null;
       }
     };
-  }, [roomId]);
+  }, [roomId, isRoomCreator]);
 
   // Broadcast settled online state changes initiated locally
   useEffect(() => {
@@ -375,13 +377,17 @@ function App() {
     [roomId],
   );
 
-  const handleJoinRoom = useCallback((nextRoomId: string) => {
-    setIsGameOverModalOpen(false);
-    setKeyboardMoveIndex(null);
-    setAnimatingStepIndex(0);
-    dispatch({ type: "NEW_GAME", gameMode: "online" });
-    setRoomId(nextRoomId);
-  }, []);
+  const handleJoinRoom = useCallback(
+    (nextRoomId: string, isCreator: boolean) => {
+      setIsGameOverModalOpen(false);
+      setKeyboardMoveIndex(null);
+      setAnimatingStepIndex(0);
+      setIsRoomCreator(isCreator);
+      dispatch({ type: "NEW_GAME", gameMode: "online" });
+      setRoomId(nextRoomId);
+    },
+    [],
+  );
 
   const handleLeaveRoom = useCallback(() => {
     setRoomId(null);
@@ -874,7 +880,7 @@ function App() {
             type="button"
             className={`icon-button ${roomId ? "is-online-active" : ""}`}
             onClick={() => setIsOnlineModalOpen(true)}
-            title="Online Room (PartyKit)"
+            title="Online Room (P2P WebRTC)"
             aria-label="Online Room"
           >
             <svg

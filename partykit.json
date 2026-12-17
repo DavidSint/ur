@@ -1,6 +1,0 @@
-{
-  "$schema": "https://www.partykit.io/schema.json",
-  "name": "royal-game-of-ur",
-  "main": "party/urRoom.ts",
-  "compatibilityDate": "2024-11-01"
-}
