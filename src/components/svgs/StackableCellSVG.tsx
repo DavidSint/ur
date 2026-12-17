@@ -6,45 +6,53 @@ const StackableCellSVG: React.FC = () => (
     height="100%"
     viewBox="0 0 50 50"
     xmlns="http://www.w3.org/2000/svg"
-    style={{ position: "absolute", top: 0, left: 0, zIndex: 0 }}
+    className="cell-svg"
+    aria-hidden="true"
   >
-    <rect width="50" height="50" fill="#5a5a5a" />
+    <rect width="50" height="50" fill="var(--cell-bg)" />
 
     <rect
       x="5"
       y="5"
       width="40"
       height="40"
+      rx="2"
       fill="none"
-      stroke="rgba(255, 255, 255, 0.1)"
-      strokeWidth="2"
+      stroke="var(--stackable-stroke)"
+      strokeWidth="1.75"
     />
     <rect
-      x="10"
-      y="10"
-      width="30"
-      height="30"
+      x="11"
+      y="11"
+      width="28"
+      height="28"
+      rx="1.5"
       fill="none"
-      stroke="rgba(255, 255, 255, 0.1)"
-      strokeWidth="2"
+      stroke="var(--stackable-stroke)"
+      strokeOpacity="0.85"
+      strokeWidth="1.5"
     />
     <rect
-      x="15"
-      y="15"
-      width="20"
-      height="20"
+      x="17"
+      y="17"
+      width="16"
+      height="16"
+      rx="1"
       fill="none"
-      stroke="rgba(255, 255, 255, 0.1)"
-      strokeWidth="2"
+      stroke="var(--accent-gold)"
+      strokeOpacity="0.45"
+      strokeWidth="1.25"
     />
+    <circle cx="25" cy="25" r="2.5" fill="var(--accent-gold)" opacity="0.55" />
 
     <rect
-      x="1"
-      y="1"
-      width="48"
-      height="48"
+      x="2"
+      y="2"
+      width="46"
+      height="46"
+      rx="2"
       fill="none"
-      stroke="rgba(0,0,0,0.2)"
+      stroke="var(--cell-inner-stroke)"
       strokeWidth="1"
     />
   </svg>

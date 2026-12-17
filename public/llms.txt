@@ -1,0 +1,21 @@
+# Royal Game of Ur
+
+> An offline-capable Progressive Web App implementation of the ancient Mesopotamian board game The Royal Game of Ur, featuring single-player vs AI (Casual, Smart, Master) and local two-player modes.
+
+## Links
+- [Play Royal Game of Ur](https://ur.sint.dev/): Main interactive game board, rules guide, and settings.
+- [Agentic Resource Discovery Manifest](https://ur.sint.dev/.well-known/ard.json): Machine-readable ARD catalog for AI agents.
+
+## Rules Summary
+- **Players & Pieces**: Black vs. White, 7 pieces each.
+- **Dice**: 4-sided tetrahedral dice with probabilities `1` (20%), `2` (40%), `3` (20%), `4` (20%).
+- **Journey**: Pieces enter their private safe home row, cross the shared central track, loop onto the opponent's side squares for the return journey, and exit off the shared track with an exact roll.
+- **Rosettes**: Landing on a rosette grants an immediate extra roll.
+- **Stacking & Safety**: Stackable squares hold up to 4 pieces safely (only the top piece can move). The Private Stackable square (`10`) can only be stacked by the player who occupied it first until emptied. Square `4` is safe only on the return journey.
+- **Capturing**: Landing on a single opponent piece on a non-safe, non-stackable square traveling in the same direction sends it back to start.
+
+## WebMCP Tools
+- `get_game_state`: Inspect current turn, status, roll, legal moves, and piece positions.
+- `roll_dice`: Roll the tetrahedral dice for the active human player.
+- `make_move`: Move a piece by `pieceId` when legal moves are available.
+- `new_game`: Start a fresh match with optional `gameMode` and `aiDifficulty`.

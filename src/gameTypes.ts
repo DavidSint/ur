@@ -72,6 +72,63 @@ export interface Move {
 }
 
 /**
+ * AI difficulty level.
+ */
+export type AIDifficulty = "casual" | "smart" | "master";
+
+/**
+ * AI turn pacing speed.
+ */
+export type AISpeed = "normal" | "fast";
+
+/**
+ * Color theme preference.
+ */
+export type ThemePreference = "system" | "dark" | "light";
+
+/**
+ * Summary of the most recent completed move for board trail highlights.
+ */
+export interface LastMoveInfo {
+  player: Player;
+  startPosition: Position;
+  endPosition: Position;
+  diceRoll: number;
+  wasCapture: boolean;
+  wasRosette: boolean;
+  wasExit: boolean;
+  path: Position[];
+}
+
+/**
+ * Per-match statistics.
+ */
+export interface MatchStats {
+  turns: number;
+  captures: Record<Player, number>;
+  rosettes: Record<Player, number>;
+}
+
+/**
+ * Persisted lifetime vs-AI statistics.
+ */
+export interface LifetimeStats {
+  vsAIWins: number;
+  vsAILosses: number;
+  streak: number;
+  bestStreak: number;
+}
+
+/**
+ * Transient event banner displayed in the HUD.
+ */
+export interface EventBanner {
+  id: number;
+  text: string;
+  kind: "info" | "rosette" | "capture" | "exit" | "blocked";
+}
+
+/**
  * Represents the overall state of the game at any point.
  */
 export interface GameState {
@@ -85,6 +142,7 @@ export interface GameState {
     | "rolling"
     | "moving"
     | "ai_thinking"
+    | "ai_rolled"
     | "game_over"
     | "black_wins"
     | "white_wins"
@@ -96,12 +154,38 @@ export interface GameState {
   animatingPieceId: number | null;
   animationStartPos: Position | null;
   animationEndPos: Position | null;
+  animationPath: Position[];
+  pendingMove: Move | null;
+
+  // Visual feedback & stats
+  lastMove: LastMoveInfo | null;
+  lastRoll: { player: Player; value: number; id: number } | null;
+  eventBanner: EventBanner | null;
+  stats: MatchStats;
 
   // Game settings
   gameMode: "vsAI" | "twoPlayer";
+  aiDifficulty: AIDifficulty;
+  aiSpeed: AISpeed;
+  soundEnabled: boolean;
+  autoMoveSingle: boolean;
+  showPathHints: boolean;
 
-  // State Persistance
+  // State Persistence
   shouldPersistState: boolean;
+}
+
+/**
+ * Timestamped state transition entry recorded when VITE_DEBUG=true.
+ */
+export interface DebugTransitionEntry {
+  id: number;
+  timestamp: string;
+  from: GameState["status"];
+  to: GameState["status"];
+  player: Player;
+  diceRoll: number | null;
+  detail: string;
 }
 
 /**

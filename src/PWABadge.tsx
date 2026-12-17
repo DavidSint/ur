@@ -28,28 +28,35 @@ function PWABadge() {
     setNeedRefresh(false);
   }
 
+  if (!needRefresh) {
+    return null;
+  }
+
   return (
     <div className="PWABadge" role="alert" aria-labelledby="toast-message">
-      {needRefresh && (
-        <div className="PWABadge-toast">
-          <div className="PWABadge-message">
-            <span id="toast-message">
-              New game version available, click on update button to load.
-            </span>
-          </div>
-          <div className="PWABadge-buttons">
-            <button
-              className="PWABadge-toast-button"
-              onClick={() => updateServiceWorker(true)}
-            >
-              Update
-            </button>
-            <button className="PWABadge-toast-button" onClick={() => close()}>
-              Close
-            </button>
-          </div>
+      <div className="PWABadge-toast">
+        <div className="PWABadge-message">
+          <span id="toast-message">
+            New game version available, click on update button to load.
+          </span>
         </div>
-      )}
+        <div className="PWABadge-buttons">
+          <button
+            type="button"
+            className="PWABadge-toast-button"
+            onClick={() => updateServiceWorker(true)}
+          >
+            Update
+          </button>
+          <button
+            type="button"
+            className="PWABadge-toast-button"
+            onClick={() => close()}
+          >
+            Close
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import {
+import type {
   CellProperties,
   GameState,
   Journey,
@@ -6,7 +6,7 @@ import {
   Piece,
   Player,
   Position,
-} from "./gameTypes";
+} from "./gameTypes.ts";
 
 /**
  * Simulates rolling the four-sided die with specific probabilities.
@@ -72,6 +72,75 @@ const whiteReturnPath: Position[] = [13, "b12", "b11", 10, 9, 8, 7, 6, 5, 4];
  */
 export function getPlayerOutboundPath(player: Player): Position[] {
   return player === "black" ? blackOutboundPath : whiteOutboundPath;
+}
+
+/**
+ * Gets the return path sequence for a player.
+ * @param {Player} player - The player ('black' or 'white').
+ * @returns {Position[]} An array representing the sequence of positions for the return journey.
+ */
+export function getPlayerReturnPath(player: Player): Position[] {
+  return player === "black" ? blackReturnPath : whiteReturnPath;
+}
+
+/**
+ * Computes the ordered sequence of squares traversed by a move (excluding -1, including destination or 99).
+ */
+export function getMovePath(
+  startPosition: Position,
+  roll: number,
+  player: Player,
+  journey: Journey,
+): Position[] {
+  if (roll < 1 || roll > 4) return [];
+
+  const outboundPath = getPlayerOutboundPath(player);
+  const returnPath = getPlayerReturnPath(player);
+  const path: Position[] = [];
+
+  if (journey === "return") {
+    const startIndex = returnPath.indexOf(startPosition);
+    if (startIndex === -1) return [];
+    const targetIndex = startIndex + roll;
+    for (
+      let i = startIndex + 1;
+      i <= Math.min(targetIndex, returnPath.length - 1);
+      i++
+    ) {
+      path.push(returnPath[i]);
+    }
+    if (targetIndex === returnPath.length) {
+      path.push(99);
+    } else if (targetIndex > returnPath.length) {
+      return [];
+    }
+    return path;
+  }
+
+  const startIndex =
+    startPosition === -1 ? -1 : outboundPath.indexOf(startPosition);
+  if (startIndex === -1 && startPosition !== -1) return [];
+
+  const targetIndex = startIndex + roll;
+  const endOfOutboundIndex = outboundPath.length - 1;
+
+  for (
+    let i = startIndex + 1;
+    i <= Math.min(targetIndex, endOfOutboundIndex);
+    i++
+  ) {
+    path.push(outboundPath[i]);
+  }
+
+  if (targetIndex > endOfOutboundIndex) {
+    const stepsPast = targetIndex - endOfOutboundIndex;
+    if (stepsPast > returnPath.length) return [];
+    for (let i = 0; i < stepsPast; i++) {
+      path.push(returnPath[i]);
+    }
+  }
+
+  return path;
 }
 
 /**
@@ -331,19 +400,32 @@ export function initializeGameState(
     currentPlayer: startingPlayer,
     diceRoll: null,
     validMoves: [],
-    status: "rolling", // Start by needing a roll
+    status: "rolling",
     winner: null,
     message: `${startingPlayer === "black" ? "Black" : "White"} to roll.`,
 
-    // Animation state
+    animationPath: [],
     animatingPieceId: null,
     animationStartPos: null,
     animationEndPos: null,
+    pendingMove: null,
 
-    // Default game mode
+    lastMove: null,
+    lastRoll: null,
+    eventBanner: null,
+    stats: {
+      turns: 0,
+      captures: { black: 0, white: 0 },
+      rosettes: { black: 0, white: 0 },
+    },
+
     gameMode: "vsAI",
+    aiDifficulty: "smart",
+    aiSpeed: "normal",
+    soundEnabled: true,
+    autoMoveSingle: false,
+    showPathHints: false,
 
-    // By default don't persist state
     shouldPersistState: false,
   };
 }
@@ -533,6 +615,19 @@ export function applyMove(gameState: GameState, move: Move): GameState {
   const animatingPieceId = move.pieceId;
   const animationStartPos = movingPiece.position;
   const animationEndPos = move.endPosition;
+  const rollUsed =
+    gameState.diceRoll ??
+    Math.max(
+      1,
+      getMovePath(movingPiece.position, 1, currentPlayer, movingPiece.journey)
+        .length,
+    );
+  const animationPath = getMovePath(
+    movingPiece.position,
+    gameState.diceRoll ?? 1,
+    currentPlayer,
+    movingPiece.journey,
+  );
 
   const originalPosition = movingPiece.position;
   const targetPosition = move.endPosition;
@@ -615,21 +710,84 @@ export function applyMove(gameState: GameState, move: Move): GameState {
     if (stack) finalPieces.push(...stack.pieces);
   });
 
-  return {
-    ...gameState, // Carry over non-changing parts like numPieces
-    pieces: nextPieces, // Use the updated pieces array
-    stacks: nextStacks,
-    // currentPlayer and message will be updated after animation
-    diceRoll: null, // Reset dice roll after move
-    validMoves: [], // Clear valid moves until next roll
-    status: "animating", // Set status to animating
-    winner: null, // Winner determined after animation
-    message: "Moving...", // Set a temporary message
+  const playerLabel =
+    gameState.gameMode === "vsAI"
+      ? currentPlayer === "black"
+        ? "You"
+        : "AI"
+      : currentPlayer === "black"
+        ? "Black"
+        : "White";
 
-    // Animation state
+  let eventBanner: GameState["eventBanner"] = null;
+  if (move.takesPieceId !== undefined && move.isRosette) {
+    eventBanner = {
+      id: Date.now(),
+      text: `${playerLabel} captured a piece & hit a Rosette!`,
+      kind: "rosette",
+    };
+  } else if (move.takesPieceId !== undefined) {
+    eventBanner = {
+      id: Date.now(),
+      text: `${playerLabel} captured a piece!`,
+      kind: "capture",
+    };
+  } else if (move.isRosette) {
+    eventBanner = {
+      id: Date.now(),
+      text: `${playerLabel} landed on a Rosette — Extra Roll!`,
+      kind: "rosette",
+    };
+  } else if (move.isExit) {
+    eventBanner = {
+      id: Date.now(),
+      text: `${playerLabel} bore a piece off!`,
+      kind: "exit",
+    };
+  }
+
+  const nextStats = {
+    turns: gameState.stats.turns + 1,
+    captures: {
+      ...gameState.stats.captures,
+      [currentPlayer]:
+        gameState.stats.captures[currentPlayer] +
+        (move.takesPieceId !== undefined ? 1 : 0),
+    },
+    rosettes: {
+      ...gameState.stats.rosettes,
+      [currentPlayer]:
+        gameState.stats.rosettes[currentPlayer] + (move.isRosette ? 1 : 0),
+    },
+  };
+
+  return {
+    ...gameState,
+    pieces: nextPieces,
+    stacks: nextStacks,
+    diceRoll: null,
+    validMoves: [],
+    status: "animating",
+    winner: null,
+    message: "Moving...",
+
     animatingPieceId: animatingPieceId,
     animationStartPos: animationStartPos,
     animationEndPos: animationEndPos,
+    animationPath: animationPath.length > 0 ? animationPath : [animationEndPos],
+    pendingMove: move,
+    lastMove: {
+      player: currentPlayer,
+      startPosition: animationStartPos,
+      endPosition: animationEndPos,
+      diceRoll: rollUsed,
+      wasCapture: move.takesPieceId !== undefined,
+      wasRosette: move.isRosette,
+      wasExit: move.isExit,
+      path: animationPath.length > 0 ? animationPath : [animationEndPos],
+    },
+    eventBanner,
+    stats: nextStats,
   };
 }
 
