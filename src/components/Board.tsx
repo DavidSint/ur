@@ -1,6 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { getCellProperties, getMovePath } from "../gameLogic";
-import { GameState, Move, Piece, Position } from "../gameTypes";
+import {
+  CellFxEvent,
+  GameState,
+  Move,
+  OnlineRole,
+  Piece,
+  Position,
+} from "../gameTypes";
 import Cell, { PreviewOutcome } from "./Cell";
 import Dice from "./Dice";
 import PieceComponent from "./Piece";
@@ -39,6 +46,8 @@ interface BoardProps {
   gameState: GameState;
   animatingStepIndex: number;
   keyboardSelectedMove: Move | null;
+  onlineRole?: OnlineRole | null;
+  cellFx?: CellFxEvent | null;
   onSelectMove: (move: Move) => void;
   handleRollDice: () => void;
 }
@@ -47,6 +56,8 @@ const Board: React.FC<BoardProps> = ({
   gameState,
   animatingStepIndex,
   keyboardSelectedMove,
+  onlineRole = null,
+  cellFx = null,
   onSelectMove,
   handleRollDice,
 }) => {
@@ -192,18 +203,25 @@ const Board: React.FC<BoardProps> = ({
       ) ?? [];
 
   const canPlayerInteract = status === "rolling" || status === "moving";
-  const isHumanTurn = currentPlayer === "black" || gameMode === "twoPlayer";
-  const canRoll = status === "rolling" && isHumanTurn;
+  const isLocalPlayersTurn =
+    gameMode === "twoPlayer"
+      ? true
+      : gameMode === "online"
+        ? onlineRole === currentPlayer
+        : currentPlayer === "black";
+
+  const canRoll = status === "rolling" && isLocalPlayersTurn;
+  const canSelectMove = status === "moving" && isLocalPlayersTurn;
 
   const whiteExitMove =
-    status === "moving" && currentPlayer === "white" && gameMode === "twoPlayer"
+    canSelectMove && currentPlayer === "white"
       ? activePreviewMove?.isExit
         ? activePreviewMove
         : validMoves.find((m) => m.isExit)
       : undefined;
 
   const blackExitMove =
-    status === "moving" && currentPlayer === "black"
+    canSelectMove && currentPlayer === "black"
       ? activePreviewMove?.isExit
         ? activePreviewMove
         : validMoves.find((m) => m.isExit)
@@ -239,7 +257,7 @@ const Board: React.FC<BoardProps> = ({
           <div className="piece-container">
             {whiteOffBoard.map((piece) => {
               const moveForThisPiece =
-                status === "moving" && gameMode === "twoPlayer"
+                canSelectMove && currentPlayer === "white"
                   ? validMoves.find(
                       (m) => m.pieceId === piece.id && m.startPosition === -1,
                     )
@@ -283,30 +301,17 @@ const Board: React.FC<BoardProps> = ({
             !!gameState.winner ||
             !canPlayerInteract
           }
-          mode={gameMode === "twoPlayer" ? "interactive" : "display"}
-          label="AI Roll"
+          mode={
+            gameMode === "twoPlayer" ||
+            (gameMode === "online" && onlineRole === "white")
+              ? "interactive"
+              : "display"
+          }
+          label={gameMode === "vsAI" ? "AI Roll" : "White Roll"}
         />
 
         <div
           className={`tray-block finish-tray ${whiteExitMove ? "exit-ready" : ""}`}
-          onClick={
-            whiteExitMove ? () => onSelectMove(whiteExitMove) : undefined
-          }
-          onKeyDown={
-            whiteExitMove
-              ? (e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectMove(whiteExitMove);
-                  }
-                }
-              : undefined
-          }
-          role={whiteExitMove ? "button" : undefined}
-          tabIndex={whiteExitMove ? 0 : undefined}
-          aria-label={
-            whiteExitMove ? "Bear off White piece to finish" : undefined
-          }
           title="White finished pieces"
         >
           <div className="tray-header">
@@ -335,29 +340,24 @@ const Board: React.FC<BoardProps> = ({
               const cellKey = `${rowIndex}-${colIndex}`;
               const piecesOnCell = getPiecesOnCell(position);
               const isPossibleStart =
-                position !== null && possibleStartPositions.includes(position);
+                position !== null &&
+                canSelectMove &&
+                possibleStartPositions.includes(position);
               const isPossibleEnd =
-                position !== null && possibleEndPositions.includes(position);
+                position !== null &&
+                canSelectMove &&
+                possibleEndPositions.includes(position);
 
               const isPathStep =
-                position !== null && previewPath.includes(position);
+                position !== null &&
+                canSelectMove &&
+                previewPath.includes(position);
               const isPreviewEnd =
                 position !== null &&
+                canSelectMove &&
                 activePreviewMove !== null &&
                 !activePreviewMove.isExit &&
                 activePreviewMove.endPosition === position;
-
-              const movesEndingHere =
-                position !== null && status === "moving"
-                  ? validMoves.filter((m) => m.endPosition === position)
-                  : [];
-
-              const destinationMove =
-                isPreviewEnd && activePreviewMove
-                  ? activePreviewMove
-                  : movesEndingHere.length === 1
-                    ? movesEndingHere[0]
-                    : undefined;
 
               const isLastMoveStart =
                 position !== null && lastMove?.startPosition === position;
@@ -381,6 +381,11 @@ const Board: React.FC<BoardProps> = ({
                   previewOutcome={isPreviewEnd ? previewOutcome : null}
                   isLastMoveStart={isLastMoveStart}
                   isLastMoveEnd={isLastMoveEnd}
+                  cellFxType={
+                    position !== null && cellFx?.position === position
+                      ? cellFx.type
+                      : null
+                  }
                   showPathHint={showPathHints}
                   pathHintDirection={
                     position !== null
@@ -390,7 +395,6 @@ const Board: React.FC<BoardProps> = ({
                   animatingPieceId={animatingPieceId}
                   previewedPieceId={activePreviewMove?.pieceId ?? null}
                   validMoves={validMoves}
-                  destinationMove={destinationMove}
                   onSelectMove={(move) => {
                     setHoveredMove(null);
                     onSelectMove(move);
@@ -417,7 +421,7 @@ const Board: React.FC<BoardProps> = ({
           <div className="piece-container">
             {blackOffBoard.map((piece) => {
               const moveForThisPiece =
-                status === "moving"
+                canSelectMove && currentPlayer === "black"
                   ? validMoves.find(
                       (m) => m.pieceId === piece.id && m.startPosition === -1,
                     )
@@ -464,35 +468,16 @@ const Board: React.FC<BoardProps> = ({
             !!gameState.winner ||
             !canPlayerInteract
           }
-          mode="interactive"
+          mode={
+            gameMode === "online" && onlineRole !== "black"
+              ? "display"
+              : "interactive"
+          }
+          label="Black Roll"
         />
 
         <div
           className={`tray-block finish-tray ${blackExitMove ? "exit-ready" : ""}`}
-          onClick={
-            blackExitMove
-              ? () => {
-                  setHoveredMove(null);
-                  onSelectMove(blackExitMove);
-                }
-              : undefined
-          }
-          onKeyDown={
-            blackExitMove
-              ? (e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setHoveredMove(null);
-                    onSelectMove(blackExitMove);
-                  }
-                }
-              : undefined
-          }
-          role={blackExitMove ? "button" : undefined}
-          tabIndex={blackExitMove ? 0 : undefined}
-          aria-label={
-            blackExitMove ? "Bear off Black piece to finish" : undefined
-          }
           title="Black finished pieces"
         >
           <div className="tray-header">
@@ -519,6 +504,17 @@ const Board: React.FC<BoardProps> = ({
             disabled={true}
             mode="display"
             label="AI Roll"
+          />
+        ) : gameMode === "online" && onlineRole !== currentPlayer ? (
+          <Dice
+            diceRoll={
+              currentPlayer === "white" ? whiteDisplayRoll : blackDisplayRoll
+            }
+            rollId={lastRoll?.player === currentPlayer ? lastRoll.id : 0}
+            onRollDice={handleRollDice}
+            disabled={true}
+            mode="display"
+            label={currentPlayer === "white" ? "White's Turn" : "Black's Turn"}
           />
         ) : (
           <Dice

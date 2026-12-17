@@ -8,6 +8,7 @@ import {
   getMovePath,
   initializeGameState,
 } from "../src/gameLogic.ts";
+import { extractRemoteSnapshot, gameReducer } from "../src/gameReducer.ts";
 import type { GameState } from "../src/gameTypes.ts";
 
 function createSeededRoller(seed: number): () => number {
@@ -212,5 +213,62 @@ describe("Royal Game of Ur state machine & rules", () => {
       const move = chooseAIMove(moves, withRoll, diff);
       assert.ok(move, `Expected valid move for ${diff} AI`);
     }
+  });
+
+  it("supports reducer flow and undoing a human move with exact roll preserved", () => {
+    let state = initializeGameState("black");
+    state = gameReducer(state, { type: "ROLL_HUMAN", roll: 2, rollId: 1 });
+    assert.equal(state.status, "moving");
+    assert.equal(state.diceRoll, 2);
+    assert.ok(state.validMoves.length > 0);
+
+    const firstMove = state.validMoves[0];
+    state = gameReducer(state, { type: "SELECT_MOVE", move: firstMove });
+    assert.equal(state.status, "animating");
+    assert.equal(state.history.length, 1);
+
+    state = gameReducer(state, { type: "FINISH_ANIMATION" });
+    assert.equal(state.status, "ai_thinking");
+
+    // Simulate a second human turn where the player undoes their move
+    let twoPlayer = initializeGameState("black");
+    twoPlayer = gameReducer(twoPlayer, {
+      type: "NEW_GAME",
+      gameMode: "twoPlayer",
+    });
+    twoPlayer = gameReducer(twoPlayer, {
+      type: "ROLL_HUMAN",
+      roll: 3,
+      rollId: 2,
+    });
+    const move3 = twoPlayer.validMoves[0];
+    twoPlayer = gameReducer(twoPlayer, { type: "SELECT_MOVE", move: move3 });
+    twoPlayer = gameReducer(twoPlayer, { type: "FINISH_ANIMATION" });
+    assert.equal(twoPlayer.currentPlayer, "white");
+
+    const undone = gameReducer(twoPlayer, { type: "UNDO_MOVE" });
+    assert.equal(undone.currentPlayer, "black");
+    assert.equal(undone.status, "moving");
+    assert.equal(undone.diceRoll, 3);
+    assert.equal(undone.history.length, 0);
+    assert.equal(
+      undone.pieces.find((p) => p.id === move3.pieceId)?.position,
+      -1,
+    );
+  });
+
+  it("synchronizes remote state snapshots via SYNC_REMOTE_STATE", () => {
+    let host = initializeGameState("black");
+    host = gameReducer(host, { type: "NEW_GAME", gameMode: "online" });
+    host = gameReducer(host, { type: "ROLL_HUMAN", roll: 4, rollId: 1 });
+    const snapshot = extractRemoteSnapshot(host);
+
+    let guest = initializeGameState("black");
+    guest = gameReducer(guest, { type: "NEW_GAME", gameMode: "online" });
+    guest = gameReducer(guest, { type: "SYNC_REMOTE_STATE", snapshot });
+
+    assert.equal(guest.status, "moving");
+    assert.equal(guest.diceRoll, 4);
+    assert.equal(guest.validMoves.length, host.validMoves.length);
   });
 });

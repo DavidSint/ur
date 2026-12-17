@@ -23,12 +23,12 @@ interface CellProps {
   previewOutcome?: PreviewOutcome;
   isLastMoveStart?: boolean;
   isLastMoveEnd?: boolean;
+  cellFxType?: "capture" | "rosette" | null;
   showPathHint?: boolean;
   pathHintDirection?: "left" | "right" | "up" | "down" | null;
   animatingPieceId: number | null;
   previewedPieceId: number | null;
   validMoves: Move[];
-  destinationMove?: Move;
   onSelectMove?: (move: Move) => void;
   onHoverMove?: (move: Move | null) => void;
 }
@@ -46,12 +46,12 @@ const Cell: React.FC<CellProps> = ({
   previewOutcome = null,
   isLastMoveStart = false,
   isLastMoveEnd = false,
+  cellFxType = null,
   showPathHint = false,
   pathHintDirection = null,
   animatingPieceId,
   previewedPieceId,
   validMoves,
-  destinationMove,
   onSelectMove,
   onHoverMove,
 }) => {
@@ -76,7 +76,7 @@ const Cell: React.FC<CellProps> = ({
         )
       : undefined;
 
-  const clickableMove = destinationMove ?? moveForTopPiece;
+  const clickableMove = moveForTopPiece;
   const isCellClickable = Boolean(clickableMove && onSelectMove);
 
   const cellClasses = [
@@ -88,6 +88,7 @@ const Cell: React.FC<CellProps> = ({
     previewOutcome ? `outcome-${previewOutcome}` : "",
     isLastMoveStart ? "last-move-start" : "",
     isLastMoveEnd ? "last-move-end" : "",
+    cellFxType ? `cell-fx-${cellFxType}` : "",
     isCellClickable ? "clickable-cell" : "",
   ]
     .filter(Boolean)
@@ -145,11 +146,7 @@ const Cell: React.FC<CellProps> = ({
       role={isCellClickable ? "button" : undefined}
       tabIndex={isCellClickable ? 0 : undefined}
       aria-label={
-        destinationMove
-          ? `Move piece to square ${position}`
-          : moveForTopPiece
-            ? `Select piece on square ${position}`
-            : undefined
+        moveForTopPiece ? `Move piece from square ${position}` : undefined
       }
     >
       <CellBackgroundSVG />
@@ -186,6 +183,10 @@ const Cell: React.FC<CellProps> = ({
                 ? "+"
                 : "◎"}
         </span>
+      )}
+
+      {cellFxType && (
+        <span className={`cell-fx-ring fx-${cellFxType}`} aria-hidden="true" />
       )}
 
       {pieces.map((piece, index) => {

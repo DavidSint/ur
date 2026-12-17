@@ -3,21 +3,14 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
 import { chooseAIMove } from "./aiLogic";
 import Board from "./components/Board";
 import GameInfo from "./components/GameInfo";
-
-const DebugPanel = lazy(() => import("./components/DebugPanel"));
-const GameOverModal = lazy(() => import("./components/GameOverModal"));
-const PWABadge = lazy(() => import("./PWABadge"));
-const RulesModal = lazy(() => import("./components/RulesModal"));
-const SettingsModal = lazy(() => import("./components/SettingsModal"));
-
 import {
-  applyMove,
   calculateValidMoves,
   determineNextStateAfterMove,
   getCellProperties,
@@ -25,15 +18,32 @@ import {
   initializeGameState,
   rollDie,
 } from "./gameLogic";
+import { extractRemoteSnapshot, gameReducer } from "./gameReducer";
 import {
   AIDifficulty,
   AISpeed,
+  CellFxEvent,
   DebugTransitionEntry,
   GameState,
   LifetimeStats,
   Move,
+  OnlineRole,
   ThemePreference,
 } from "./gameTypes";
+import {
+  vibrateCapture,
+  vibrateDice,
+  vibrateExit,
+  vibrateRosette,
+  vibrateStep,
+  vibrateWin,
+} from "./haptics";
+import {
+  getRoomIdFromUrl,
+  RoomConnectionStatus,
+  setRoomIdInUrl,
+  UrRoomClient,
+} from "./onlineClient";
 import {
   playBlocked,
   playCapture,
@@ -47,6 +57,13 @@ import {
 import "./App.css";
 import "./index.css";
 import { registerGameWebMcpTools } from "./webMcp";
+
+const DebugPanel = lazy(() => import("./components/DebugPanel"));
+const GameOverModal = lazy(() => import("./components/GameOverModal"));
+const OnlineModal = lazy(() => import("./components/OnlineModal"));
+const PWABadge = lazy(() => import("./PWABadge"));
+const RulesModal = lazy(() => import("./components/RulesModal"));
+const SettingsModal = lazy(() => import("./components/SettingsModal"));
 
 const GAME_STATE_KEY = "game_state";
 const LIFETIME_STATS_KEY = "ur_lifetime_stats";
@@ -145,6 +162,9 @@ function hydrateGameState(data: unknown, fallback: GameState): GameState {
     animationEndPos: null,
     animationPath: [],
     pendingMove: null,
+    history: Array.isArray(rec.history)
+      ? (rec.history as GameState["history"])
+      : [],
     stats:
       typeof rec.stats === "object" && rec.stats !== null
         ? (rec.stats as GameState["stats"])
@@ -152,25 +172,29 @@ function hydrateGameState(data: unknown, fallback: GameState): GameState {
   };
 }
 
-function useGameState(initialState: GameState) {
-  const [gameState, setGameState] = useState<GameState>(() => {
-    try {
-      const jsonString = localStorage.getItem(GAME_STATE_KEY);
-      if (jsonString !== null) {
-        const parsed: unknown = JSON.parse(jsonString);
-        return hydrateGameState(parsed, initialState);
-      }
-    } catch {
-      // Fall back to fresh game state
+function loadInitialGameState(): GameState {
+  const initial = initializeGameState("black");
+  if (getRoomIdFromUrl()) {
+    return { ...initial, gameMode: "online" };
+  }
+  try {
+    const jsonString = localStorage.getItem(GAME_STATE_KEY);
+    if (jsonString !== null) {
+      const parsed: unknown = JSON.parse(jsonString);
+      return hydrateGameState(parsed, initial);
     }
-    return initialState;
-  });
-
-  return [gameState, setGameState] as const;
+  } catch {
+    // Fall back to fresh game state
+  }
+  return initial;
 }
 
 function App() {
-  const [gameState, setGameState] = useGameState(initializeGameState("black"));
+  const [gameState, dispatch] = useReducer(
+    gameReducer,
+    undefined,
+    loadInitialGameState,
+  );
   const [animatingStepIndex, setAnimatingStepIndex] = useState(0);
   const [keyboardMoveIndex, setKeyboardMoveIndex] = useState<number | null>(
     null,
@@ -178,17 +202,30 @@ function App() {
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isGameOverModalOpen, setIsGameOverModalOpen] = useState(false);
+  const [isOnlineModalOpen, setIsOnlineModalOpen] = useState(false);
   const [lifetimeStats, setLifetimeStats] =
     useState<LifetimeStats>(loadLifetimeStats);
   const [theme, setTheme] = useState<ThemePreference>(loadThemePreference);
   const [forcedRoll, setForcedRoll] = useState<number | null>(null);
   const [debugLog, setDebugLog] = useState<DebugTransitionEntry[]>([]);
+  const [cellFx, setCellFx] = useState<CellFxEvent | null>(null);
+
+  const [roomId, setRoomId] = useState<string | null>(getRoomIdFromUrl);
+  const [isRoomCreator, setIsRoomCreator] = useState(false);
+  const [roomStatus, setRoomStatus] =
+    useState<RoomConnectionStatus>("disconnected");
+  const [onlineRole, setOnlineRole] = useState<OnlineRole | null>(null);
+  const [playersConnected, setPlayersConnected] = useState(0);
 
   const rollCounterRef = useRef(0);
   const gameStateRef = useRef(gameState);
   gameStateRef.current = gameState;
   const forcedRollRef = useRef<number | null>(null);
   forcedRollRef.current = forcedRoll;
+  const roomClientRef = useRef<UrRoomClient | null>(null);
+  const pendingBroadcastRef = useRef(false);
+  const fxCounterRef = useRef(0);
+
   const prevTransitionRef = useRef<{
     status: GameState["status"];
     player: GameState["currentPlayer"];
@@ -209,6 +246,20 @@ function App() {
     }
     return rollDie();
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "system") {
+      root.removeAttribute("data-theme");
+    } else {
+      root.setAttribute("data-theme", theme);
+    }
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
 
   useEffect(() => {
     if (!IS_DEBUG) return;
@@ -242,110 +293,170 @@ function App() {
     gameState.message,
   ]);
 
+  // WebRTC P2P room lifecycle
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "system") {
-      root.removeAttribute("data-theme");
-    } else {
-      root.setAttribute("data-theme", theme);
-    }
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [theme]);
-
-  const startNewGame = useCallback(
-    (mode?: GameState["gameMode"]) => {
-      setIsGameOverModalOpen(false);
-      setKeyboardMoveIndex(null);
-      setAnimatingStepIndex(0);
-      setGameState((prev) => ({
-        ...initializeGameState("black"),
-        gameMode: mode ?? prev.gameMode,
-        aiDifficulty: prev.aiDifficulty,
-        aiSpeed: prev.aiSpeed,
-        soundEnabled: prev.soundEnabled,
-        autoMoveSingle: prev.autoMoveSingle,
-        showPathHints: prev.showPathHints,
-        shouldPersistState: prev.shouldPersistState,
-      }));
-    },
-    [setGameState],
-  );
-
-  const handleRollDice = useCallback(() => {
-    if (gameState.status !== "rolling") return;
-    if (gameState.gameMode === "vsAI" && gameState.currentPlayer !== "black") {
+    if (!roomId) {
+      roomClientRef.current?.disconnect();
+      roomClientRef.current = null;
+      setRoomStatus("disconnected");
+      setOnlineRole(null);
+      setPlayersConnected(0);
       return;
     }
 
-    if (gameState.soundEnabled) {
+    setRoomIdInUrl(roomId);
+    const client = new UrRoomClient(roomId, isRoomCreator, {
+      onStatusChange: (nextStatus) => setRoomStatus(nextStatus),
+      onRoomInfo: (info) => {
+        setOnlineRole(info.role);
+        setPlayersConnected(info.playersConnected);
+        if (info.snapshot) {
+          dispatch({ type: "SYNC_REMOTE_STATE", snapshot: info.snapshot });
+        }
+      },
+      onRemoteState: (snapshot, isRematch) => {
+        if (isRematch) {
+          setIsGameOverModalOpen(false);
+        }
+        dispatch({ type: "SYNC_REMOTE_STATE", snapshot });
+      },
+      getSnapshot: () => extractRemoteSnapshot(gameStateRef.current),
+    });
+
+    roomClientRef.current = client;
+    void client.connect();
+
+    return () => {
+      client.disconnect();
+      if (roomClientRef.current === client) {
+        roomClientRef.current = null;
+      }
+    };
+  }, [roomId, isRoomCreator]);
+
+  // Broadcast settled online state changes initiated locally
+  useEffect(() => {
+    if (
+      gameState.gameMode === "online" &&
+      pendingBroadcastRef.current &&
+      gameState.status !== "animating" &&
+      roomClientRef.current
+    ) {
+      pendingBroadcastRef.current = false;
+      roomClientRef.current.sendState(extractRemoteSnapshot(gameState));
+    }
+  }, [gameState]);
+
+  const startNewGame = useCallback(
+    (mode?: GameState["gameMode"], aiDifficulty?: AIDifficulty) => {
+      setIsGameOverModalOpen(false);
+      setKeyboardMoveIndex(null);
+      setAnimatingStepIndex(0);
+      setCellFx(null);
+
+      const targetMode = mode ?? gameStateRef.current.gameMode;
+      if (targetMode !== "online" && roomId) {
+        setRoomId(null);
+        setRoomIdInUrl(null);
+      }
+
+      dispatch({
+        type: "NEW_GAME",
+        gameMode: targetMode,
+        aiDifficulty,
+      });
+
+      if (targetMode === "online" && roomClientRef.current) {
+        const fresh = initializeGameState("black");
+        roomClientRef.current.sendState(
+          extractRemoteSnapshot({ ...fresh, gameMode: "online" }),
+          true,
+        );
+      }
+    },
+    [roomId],
+  );
+
+  const handleJoinRoom = useCallback(
+    (nextRoomId: string, isCreator: boolean) => {
+      setIsGameOverModalOpen(false);
+      setKeyboardMoveIndex(null);
+      setAnimatingStepIndex(0);
+      setIsRoomCreator(isCreator);
+      dispatch({ type: "NEW_GAME", gameMode: "online" });
+      setRoomId(nextRoomId);
+    },
+    [],
+  );
+
+  const handleLeaveRoom = useCallback(() => {
+    setRoomId(null);
+    setRoomIdInUrl(null);
+    dispatch({ type: "NEW_GAME", gameMode: "vsAI" });
+    setIsOnlineModalOpen(false);
+  }, []);
+
+  const handleRollDice = useCallback(() => {
+    const current = gameStateRef.current;
+    if (current.status !== "rolling") return;
+    if (current.gameMode === "vsAI" && current.currentPlayer !== "black") {
+      return;
+    }
+    if (current.gameMode === "online" && onlineRole !== current.currentPlayer) {
+      return;
+    }
+
+    if (current.soundEnabled) {
       playDiceRoll();
+    }
+    if (current.hapticsEnabled) {
+      vibrateDice();
     }
 
     const roll = rollWithDebugOverride();
     rollCounterRef.current += 1;
     const rollId = rollCounterRef.current;
-    const validMoves = calculateValidMoves({ ...gameState, diceRoll: roll });
+    const validMoves = calculateValidMoves({ ...current, diceRoll: roll });
     setKeyboardMoveIndex(validMoves.length > 0 ? 0 : null);
 
-    if (validMoves.length === 0) {
-      if (gameState.soundEnabled) {
-        setTimeout(() => playBlocked(), 140);
-      }
-      const nextPlayer =
-        gameState.currentPlayer === "black" ? "white" : "black";
-      const nextStatus =
-        gameState.gameMode === "vsAI" && nextPlayer === "white"
-          ? "ai_thinking"
-          : "rolling";
-
-      setGameState((prev) => ({
-        ...prev,
-        diceRoll: null,
-        validMoves: [],
-        status: nextStatus,
-        currentPlayer: nextPlayer,
-        lastRoll: { player: prev.currentPlayer, value: roll, id: rollId },
-        eventBanner: {
-          id: Date.now(),
-          text: `Rolled ${roll} — no legal moves`,
-          kind: "blocked",
-        },
-        message: `Rolled ${roll}. No valid moves. ${nextPlayer === "black" ? "Black" : "White"}'s turn.`,
-      }));
-    } else {
-      setGameState((prev) => ({
-        ...prev,
-        diceRoll: roll,
-        validMoves,
-        status: "moving",
-        lastRoll: { player: prev.currentPlayer, value: roll, id: rollId },
-        eventBanner: null,
-        message: `Rolled ${roll}. Choose a highlighted piece.`,
-      }));
+    if (validMoves.length === 0 && current.soundEnabled) {
+      setTimeout(() => playBlocked(), 140);
     }
-  }, [gameState, setGameState, rollWithDebugOverride]);
+
+    if (current.gameMode === "online") {
+      pendingBroadcastRef.current = true;
+    }
+
+    dispatch({ type: "ROLL_HUMAN", roll, rollId });
+  }, [onlineRole, rollWithDebugOverride]);
 
   const handleSelectMove = useCallback(
     (move: Move) => {
+      const current = gameStateRef.current;
+      if (current.status !== "moving") return;
+      if (
+        current.gameMode === "online" &&
+        onlineRole !== current.currentPlayer
+      ) {
+        return;
+      }
+
       setKeyboardMoveIndex(null);
       setAnimatingStepIndex(0);
-      setGameState((currentState) => {
-        if (currentState.status !== "moving" || move.pieceId < 0) {
-          return currentState;
-        }
-        const piece = currentState.pieces.find((p) => p.id === move.pieceId);
-        if (!piece || piece.player !== currentState.currentPlayer) {
-          return currentState;
-        }
-        return applyMove(currentState, move);
-      });
+
+      if (current.gameMode === "online") {
+        pendingBroadcastRef.current = true;
+      }
+
+      dispatch({ type: "SELECT_MOVE", move });
     },
-    [setGameState],
+    [onlineRole],
   );
+
+  const handleUndoMove = useCallback(() => {
+    dispatch({ type: "UNDO_MOVE" });
+    setKeyboardMoveIndex(null);
+  }, []);
 
   const handleRollDiceRef = useRef(handleRollDice);
   handleRollDiceRef.current = handleRollDice;
@@ -356,44 +467,37 @@ function App() {
       rollDice: () => handleRollDiceRef.current(),
       selectMove: handleSelectMove,
       newGame: (options) => {
-        setIsGameOverModalOpen(false);
-        setKeyboardMoveIndex(null);
-        setAnimatingStepIndex(0);
-        setGameState((prev) => ({
-          ...initializeGameState("black"),
-          gameMode: options?.gameMode ?? prev.gameMode,
-          aiDifficulty: options?.aiDifficulty ?? prev.aiDifficulty,
-          aiSpeed: prev.aiSpeed,
-          soundEnabled: prev.soundEnabled,
-          autoMoveSingle: prev.autoMoveSingle,
-          showPathHints: prev.showPathHints,
-          shouldPersistState: prev.shouldPersistState,
-        }));
+        startNewGame(options?.gameMode, options?.aiDifficulty);
       },
     });
-  }, [handleSelectMove, setGameState]);
+  }, [handleSelectMove, startNewGame]);
 
   // Auto-move when human has exactly one legal move and option is enabled
   useEffect(() => {
-    if (
+    const canAutoMove =
       gameState.autoMoveSingle &&
       gameState.status === "moving" &&
       gameState.validMoves.length === 1 &&
-      (gameState.currentPlayer === "black" ||
-        gameState.gameMode === "twoPlayer")
-    ) {
-      const onlyMove = gameState.validMoves[0];
-      const timer = setTimeout(() => {
-        handleSelectMove(onlyMove);
-      }, 320);
-      return () => clearTimeout(timer);
-    }
+      (gameState.gameMode === "twoPlayer" ||
+        (gameState.gameMode === "vsAI" &&
+          gameState.currentPlayer === "black") ||
+        (gameState.gameMode === "online" &&
+          onlineRole === gameState.currentPlayer));
+
+    if (!canAutoMove) return;
+
+    const onlyMove = gameState.validMoves[0];
+    const timer = setTimeout(() => {
+      handleSelectMove(onlyMove);
+    }, 320);
+    return () => clearTimeout(timer);
   }, [
     gameState.autoMoveSingle,
     gameState.status,
     gameState.validMoves,
     gameState.currentPlayer,
     gameState.gameMode,
+    onlineRole,
     handleSelectMove,
   ]);
 
@@ -418,21 +522,7 @@ function App() {
         playDiceRoll();
       }
 
-      const validMoves = calculateValidMoves({
-        ...current,
-        diceRoll: roll,
-        currentPlayer: "white",
-      });
-
-      setGameState((prev) => ({
-        ...prev,
-        diceRoll: roll,
-        validMoves,
-        status: "ai_rolled",
-        currentPlayer: "white",
-        lastRoll: { player: "white", value: roll, id: rollId },
-        message: `AI rolled ${roll}...`,
-      }));
+      dispatch({ type: "AI_ROLLED", roll, rollId });
     }, thinkDelay);
 
     return () => clearTimeout(thinkTimeout);
@@ -441,7 +531,6 @@ function App() {
     gameState.status,
     gameState.aiSpeed,
     rollWithDebugOverride,
-    setGameState,
   ]);
 
   // AI Phase 2: After revealing the roll, choose and apply a move (or pass turn)
@@ -457,25 +546,11 @@ function App() {
         return;
       }
 
-      const roll = current.diceRoll ?? 0;
-
       if (current.validMoves.length === 0) {
         if (current.soundEnabled) {
           playBlocked();
         }
-        setGameState((prev) => ({
-          ...prev,
-          diceRoll: null,
-          validMoves: [],
-          status: "rolling",
-          currentPlayer: "black",
-          eventBanner: {
-            id: Date.now(),
-            text: `AI rolled ${roll} — no legal moves`,
-            kind: "blocked",
-          },
-          message: `AI rolled ${roll} with no moves. Your turn.`,
-        }));
+        dispatch({ type: "AI_COMMIT_MOVE", move: null });
         return;
       }
 
@@ -485,24 +560,12 @@ function App() {
         current.aiDifficulty,
       );
 
-      if (!chosenMove) {
-        setGameState((prev) => ({
-          ...prev,
-          diceRoll: null,
-          validMoves: [],
-          status: "rolling",
-          currentPlayer: "black",
-          message: "Your turn to roll.",
-        }));
-        return;
-      }
-
       setAnimatingStepIndex(0);
-      setGameState((prev) => applyMove(prev, chosenMove));
+      dispatch({ type: "AI_COMMIT_MOVE", move: chosenMove });
     }, rollRevealDelay);
 
     return () => clearTimeout(moveTimeout);
-  }, [gameState.gameMode, gameState.status, gameState.aiSpeed, setGameState]);
+  }, [gameState.gameMode, gameState.status, gameState.aiSpeed]);
 
   // Step-by-step hop animation & post-move resolution
   useEffect(() => {
@@ -520,6 +583,9 @@ function App() {
       if (gameState.soundEnabled) {
         playStep(animatingStepIndex);
       }
+      if (gameState.hapticsEnabled) {
+        vibrateStep();
+      }
       const stepTimer = setTimeout(() => {
         setAnimatingStepIndex((idx) => idx + 1);
       }, stepMs);
@@ -528,6 +594,9 @@ function App() {
 
     if (gameState.soundEnabled) {
       playStep(animatingStepIndex);
+    }
+    if (gameState.hapticsEnabled) {
+      vibrateStep();
     }
 
     const finishTimer = setTimeout(() => {
@@ -540,86 +609,103 @@ function App() {
         (p) => p.id === current.animatingPieceId,
       );
 
-      if (!animatedPiece) {
-        setGameState((prev) => ({
-          ...prev,
-          status: "rolling",
-          animatingPieceId: null,
-          animationStartPos: null,
-          animationEndPos: null,
-          animationPath: [],
-          pendingMove: null,
-          message: `${prev.currentPlayer === "black" ? "Black" : "White"} to roll.`,
-        }));
-        return;
-      }
+      if (animatedPiece) {
+        const resolvedMove: Move = current.pendingMove ?? {
+          pieceId: animatedPiece.id,
+          startPosition: current.animationStartPos!,
+          endPosition: animatedPiece.position,
+          isExit: animatedPiece.position === 99,
+          isRosette: getCellProperties(
+            animatedPiece.position,
+            animatedPiece.journey ?? undefined,
+          ).isRosette,
+          startsReturnJourney:
+            animatedPiece.journey === "return" &&
+            current.animationStartPos !== null &&
+            !getPlayerOutboundPath(animatedPiece.player).includes(
+              current.animationStartPos,
+            ),
+        };
 
-      const resolvedMove: Move = current.pendingMove ?? {
-        pieceId: animatedPiece.id,
-        startPosition: current.animationStartPos!,
-        endPosition: animatedPiece.position,
-        isExit: animatedPiece.position === 99,
-        isRosette: getCellProperties(
-          animatedPiece.position,
-          animatedPiece.journey ?? undefined,
-        ).isRosette,
-        startsReturnJourney:
-          animatedPiece.journey === "return" &&
-          current.animationStartPos !== null &&
-          !getPlayerOutboundPath(animatedPiece.player).includes(
-            current.animationStartPos,
-          ),
-      };
+        const nextStateInfo = determineNextStateAfterMove(
+          current,
+          resolvedMove,
+        );
 
-      const nextStateInfo = determineNextStateAfterMove(current, resolvedMove);
-
-      if (current.soundEnabled) {
-        if (nextStateInfo.winner) {
-          if (current.gameMode === "vsAI" && nextStateInfo.winner === "white") {
-            playLose();
-          } else {
-            playWin();
-          }
-        } else if (resolvedMove.takesPieceId !== undefined) {
-          playCapture();
-        } else if (resolvedMove.isRosette) {
-          playRosette();
-        } else if (resolvedMove.isExit) {
-          playExit();
-        }
-      }
-
-      if (nextStateInfo.winner) {
-        if (current.gameMode === "vsAI") {
-          const didPlayerWin = nextStateInfo.winner === "black";
-          setLifetimeStats((curr) => {
-            const nextStreak = didPlayerWin ? curr.streak + 1 : 0;
-            const updated: LifetimeStats = {
-              vsAIWins: curr.vsAIWins + (didPlayerWin ? 1 : 0),
-              vsAILosses: curr.vsAILosses + (didPlayerWin ? 0 : 1),
-              streak: nextStreak,
-              bestStreak: Math.max(curr.bestStreak, nextStreak),
-            };
-            try {
-              localStorage.setItem(LIFETIME_STATS_KEY, JSON.stringify(updated));
-            } catch {
-              // Ignore storage errors
+        if (current.soundEnabled) {
+          if (nextStateInfo.winner) {
+            if (
+              current.gameMode === "vsAI" &&
+              nextStateInfo.winner === "white"
+            ) {
+              playLose();
+            } else {
+              playWin();
             }
-            return updated;
+          } else if (resolvedMove.takesPieceId !== undefined) {
+            playCapture();
+          } else if (resolvedMove.isRosette) {
+            playRosette();
+          } else if (resolvedMove.isExit) {
+            playExit();
+          }
+        }
+
+        if (current.hapticsEnabled) {
+          if (nextStateInfo.winner) {
+            vibrateWin();
+          } else if (resolvedMove.takesPieceId !== undefined) {
+            vibrateCapture();
+          } else if (resolvedMove.isRosette) {
+            vibrateRosette();
+          } else if (resolvedMove.isExit) {
+            vibrateExit();
+          }
+        }
+
+        if (resolvedMove.takesPieceId !== undefined) {
+          fxCounterRef.current += 1;
+          setCellFx({
+            id: fxCounterRef.current,
+            type: "capture",
+            position: resolvedMove.endPosition,
+          });
+        } else if (resolvedMove.isRosette) {
+          fxCounterRef.current += 1;
+          setCellFx({
+            id: fxCounterRef.current,
+            type: "rosette",
+            position: resolvedMove.endPosition,
           });
         }
-        setTimeout(() => setIsGameOverModalOpen(true), 240);
+
+        if (nextStateInfo.winner) {
+          if (current.gameMode === "vsAI") {
+            const didPlayerWin = nextStateInfo.winner === "black";
+            setLifetimeStats((curr) => {
+              const nextStreak = didPlayerWin ? curr.streak + 1 : 0;
+              const updated: LifetimeStats = {
+                vsAIWins: curr.vsAIWins + (didPlayerWin ? 1 : 0),
+                vsAILosses: curr.vsAILosses + (didPlayerWin ? 0 : 1),
+                streak: nextStreak,
+                bestStreak: Math.max(curr.bestStreak, nextStreak),
+              };
+              try {
+                localStorage.setItem(
+                  LIFETIME_STATS_KEY,
+                  JSON.stringify(updated),
+                );
+              } catch {
+                // Ignore storage errors
+              }
+              return updated;
+            });
+          }
+          setTimeout(() => setIsGameOverModalOpen(true), 240);
+        }
       }
 
-      setGameState((prev) => ({
-        ...prev,
-        ...nextStateInfo,
-        animatingPieceId: null,
-        animationStartPos: null,
-        animationEndPos: null,
-        animationPath: [],
-        pendingMove: null,
-      }));
+      dispatch({ type: "FINISH_ANIMATION" });
     }, stepMs + 35);
 
     return () => clearTimeout(finishTimer);
@@ -629,13 +715,20 @@ function App() {
     gameState.animationPath.length,
     gameState.aiSpeed,
     gameState.soundEnabled,
+    gameState.hapticsEnabled,
     animatingStepIndex,
-    setGameState,
   ]);
 
-  // Persist game state when enabled
+  // Clear transient capture/rosette cell effect
   useEffect(() => {
-    if (gameState.shouldPersistState) {
+    if (!cellFx) return;
+    const timer = setTimeout(() => setCellFx(null), 650);
+    return () => clearTimeout(timer);
+  }, [cellFx]);
+
+  // Persist game state when enabled (local modes only)
+  useEffect(() => {
+    if (gameState.shouldPersistState && gameState.gameMode !== "online") {
       try {
         localStorage.setItem(GAME_STATE_KEY, JSON.stringify(gameState));
       } catch {
@@ -644,10 +737,20 @@ function App() {
     }
   }, [gameState]);
 
-  // Keyboard shortcuts for rolling and selecting moves
+  const canUndo =
+    gameState.gameMode !== "online" &&
+    gameState.history.length > 0 &&
+    gameState.status !== "animating" &&
+    gameState.status !== "ai_thinking" &&
+    gameState.status !== "ai_rolled";
+
+  // Keyboard shortcuts for rolling, selecting moves, and undo
   useEffect(() => {
     const anyModalOpen =
-      isRulesModalOpen || isSettingsModalOpen || isGameOverModalOpen;
+      isRulesModalOpen ||
+      isSettingsModalOpen ||
+      isGameOverModalOpen ||
+      isOnlineModalOpen;
     if (anyModalOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -658,6 +761,14 @@ function App() {
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT")
       ) {
+        return;
+      }
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+        if (canUndo) {
+          event.preventDefault();
+          handleUndoMove();
+        }
         return;
       }
 
@@ -703,9 +814,12 @@ function App() {
     isRulesModalOpen,
     isSettingsModalOpen,
     isGameOverModalOpen,
+    isOnlineModalOpen,
     gameState.status,
     gameState.validMoves,
     keyboardMoveIndex,
+    canUndo,
+    handleUndoMove,
     handleRollDice,
     handleSelectMove,
   ]);
@@ -720,27 +834,79 @@ function App() {
   const showGameOver =
     gameState.status === "black_wins" || gameState.status === "white_wins";
 
+  const modeBadge =
+    gameState.gameMode === "vsAI"
+      ? `vs AI (${gameState.aiDifficulty})`
+      : gameState.gameMode === "online"
+        ? roomId
+          ? `Room ${roomId}${onlineRole ? ` · ${onlineRole}` : ""}`
+          : "Online"
+        : "Two Players";
+
   return (
     <div className="App">
       <header className="top-bar">
         <div className="brand-block">
           <h1>Royal Game of Ur</h1>
-          <span className="brand-subtitle">
-            {gameState.gameMode === "vsAI"
-              ? `vs AI (${gameState.aiDifficulty})`
-              : "Two Players"}
-          </span>
+          <span className="brand-subtitle">{modeBadge}</span>
         </div>
 
         <div className="header-controls">
           <button
             type="button"
             className="icon-button"
+            disabled={!canUndo}
+            onClick={handleUndoMove}
+            title="Undo last move (Ctrl+Z)"
+            aria-label="Undo last move"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 14L4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className={`icon-button ${roomId ? "is-online-active" : ""}`}
+            onClick={() => setIsOnlineModalOpen(true)}
+            title="Online Room (P2P)"
+            aria-label="Online Room"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className="icon-button"
             onClick={() =>
-              setGameState((prev) => ({
-                ...prev,
-                soundEnabled: !prev.soundEnabled,
-              }))
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { soundEnabled: !gameState.soundEnabled },
+              })
             }
             title={gameState.soundEnabled ? "Mute sound" : "Enable sound"}
             aria-label={gameState.soundEnabled ? "Mute sound" : "Enable sound"}
@@ -843,6 +1009,8 @@ function App() {
           gameState={gameState}
           animatingStepIndex={animatingStepIndex}
           keyboardSelectedMove={keyboardSelectedMove}
+          onlineRole={onlineRole}
+          cellFx={cellFx}
           onSelectMove={handleSelectMove}
           handleRollDice={handleRollDice}
         />
@@ -873,6 +1041,8 @@ function App() {
         <span>←/→ or 1–7: Select piece</span>
         <span>·</span>
         <span>Enter: Move</span>
+        <span>·</span>
+        <span>Ctrl/⌘+Z: Undo</span>
       </footer>
 
       <Suspense fallback={null}>
@@ -889,12 +1059,19 @@ function App() {
             onClose={() => setIsSettingsModalOpen(false)}
             currentGameMode={gameState.gameMode}
             onGameModeChange={(mode) => {
-              startNewGame(mode);
               setIsSettingsModalOpen(false);
+              if (mode === "online") {
+                setIsOnlineModalOpen(true);
+              } else {
+                startNewGame(mode);
+              }
             }}
             currentShouldPersistState={gameState.shouldPersistState}
             onGameStateChange={(shouldPersistState) => {
-              setGameState((prev) => ({ ...prev, shouldPersistState }));
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { shouldPersistState },
+              });
               if (!shouldPersistState) {
                 try {
                   localStorage.removeItem(GAME_STATE_KEY);
@@ -905,27 +1082,62 @@ function App() {
             }}
             aiDifficulty={gameState.aiDifficulty}
             onAIDifficultyChange={(aiDifficulty: AIDifficulty) =>
-              setGameState((prev) => ({ ...prev, aiDifficulty }))
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { aiDifficulty },
+              })
             }
             aiSpeed={gameState.aiSpeed}
             onAISpeedChange={(aiSpeed: AISpeed) =>
-              setGameState((prev) => ({ ...prev, aiSpeed }))
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { aiSpeed },
+              })
             }
             soundEnabled={gameState.soundEnabled}
             onSoundToggle={(soundEnabled) =>
-              setGameState((prev) => ({ ...prev, soundEnabled }))
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { soundEnabled },
+              })
+            }
+            hapticsEnabled={gameState.hapticsEnabled}
+            onHapticsToggle={(hapticsEnabled) =>
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { hapticsEnabled },
+              })
             }
             autoMoveSingle={gameState.autoMoveSingle}
             onAutoMoveToggle={(autoMoveSingle) =>
-              setGameState((prev) => ({ ...prev, autoMoveSingle }))
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { autoMoveSingle },
+              })
             }
             showPathHints={gameState.showPathHints}
             onPathHintsToggle={(showPathHints) =>
-              setGameState((prev) => ({ ...prev, showPathHints }))
+              dispatch({
+                type: "UPDATE_SETTINGS",
+                patch: { showPathHints },
+              })
             }
             theme={theme}
             onThemeChange={setTheme}
             onRestartGame={() => startNewGame()}
+          />
+        )}
+
+        {isOnlineModalOpen && (
+          <OnlineModal
+            isOpen={isOnlineModalOpen}
+            onClose={() => setIsOnlineModalOpen(false)}
+            roomId={roomId}
+            connectionStatus={roomStatus}
+            onlineRole={onlineRole}
+            playersConnected={playersConnected}
+            onJoinRoom={handleJoinRoom}
+            onLeaveRoom={handleLeaveRoom}
           />
         )}
 
